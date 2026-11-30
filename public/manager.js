@@ -22,9 +22,9 @@
       const operativas = d.stores.filter((s) => s.status === 'approved').length;
       const cerradas = d.stores.length - operativas;
       $('#subtitle').textContent = `${App.fmtDate(d.date)}${d.date === d.today ? ` · actualizado ${d.now}` : ' · registro histórico'}`;
-      $('#kpis').innerHTML = `
-        <div class="card kpi good"><div class="label">Operativas</div><div class="value">${operativas}</div><div class="detail">de ${d.stores.length} tiendas</div></div>
-        <div class="card kpi ${cerradas ? 'alert' : ''}"><div class="label">Cerradas</div><div class="value">${cerradas}</div><div class="detail">sin apertura aprobada</div></div>`;
+      $('#kpi-open').textContent = operativas;
+      $('#kpi-closed').textContent = cerradas;
+      $('#kpi-closed-box').classList.toggle('alert', cerradas > 0);
 
       $('#store-list').innerHTML = d.stores.map((s) => {
         const open = s.status === 'approved';
