@@ -73,14 +73,16 @@
           <div class="detail">${esc(k.detail)}</div>
         </div>`).join('');
 
-      const max = Math.max(1, ...d.byStage.map((s) => s.value));
+      const open = d.byStage.filter((st) => st.kind !== 'lost');
+      const maxCount = Math.max(1, ...open.map((st) => st.count));
       $('#pipeline-note').textContent = `${d.crm.contacts} contactos · ${d.crm.newContactsThisMonth} nuevos este mes`;
-      $('#stages').innerHTML = d.byStage.map((s) => `
-        <div class="stage-row">
-          <div class="stage-name">${esc(STAGE_LABEL[s.stage])} <span class="muted small">${s.count}</span></div>
-          <div class="progress"><span style="width:${Math.round((s.value / max) * 100)}%"></span></div>
-          <div class="num small">${money(s.value)}</div>
-        </div>`).join('');
+      $('#stages').innerHTML = `<div class="fv">${open.map((st) => {
+        const w = Math.max(34, Math.round((st.count / maxCount) * 100));
+        return `<div class="fv-row">
+          <div class="fv-track"><div class="fv-bar" style="width:${w}%;background:${esc(st.color || '#1b1b1d')}"><span>${esc(st.label || STAGE_LABEL[st.stage])}</span><b>${st.count}</b></div></div>
+          <div class="fv-val">${money(st.value)}</div>
+        </div>`;
+      }).join('')}</div>`;
 
       const oppItem = (o) => `
         <div class="list-item">
