@@ -490,15 +490,13 @@ body { background: var(--bg); }
 .fv-val { font-size: 12.5px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
 
 /* Tablero CRM: 6 columnas que caben sin deslizar en laptops */
-.k-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; overflow: visible; }
+.k-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 250px); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
 .k-card { padding: 12px; gap: 6px; border-radius: 16px; }
 .k-top strong { font-size: 13.5px; }
 .k-desc, .k-contact { font-size: 12px; }
 .k-head { font-size: 13px; }
 .k-list { gap: 8px; }
-@media (max-width: 1200px) {
-  .k-board { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); overflow-x: auto; }
-}
+
 
 /* Lista de tiendas compacta: las 12 caben sin deslizar */
 .store-row { padding: 7px 14px; gap: 12px; }

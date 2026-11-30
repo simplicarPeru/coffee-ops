@@ -455,10 +455,20 @@
   // ---------- Arranque ----------
   async function init() {
     const tabParam = new URL(location.href).searchParams.get('tab') || 'resumen';
-    me = await Shell.mount('comercial-' + tabParam);
+    try {
+      me = await Shell.mount('comercial-' + tabParam);
+    } catch (err) {
+      $('#subtitle').textContent = 'No se pudo cargar la sesión';
+      return setError(err.message || 'No se pudo cargar la página. Recarga e intenta de nuevo.');
+    }
     if (!me) return;
     if (!['admin', 'administrativo', 'comercial'].includes(me.role)) return (location.href = Shell.HOME[me.role] || '/tienda');
-    await loadCrmConfig();
+    // Si la configuración del CRM falla, la página sigue funcionando y muestra el motivo
+    try {
+      await loadCrmConfig();
+    } catch (err) {
+      setError(`No se pudo cargar la configuración del CRM: ${err.message}`);
+    }
 
     $('#nav').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
@@ -511,5 +521,8 @@
     show(['resumen', 'crm', 'pedidos'].includes(initial) ? initial : 'resumen');
   }
 
-  init();
+  init().catch((err) => {
+    $('#subtitle').textContent = 'No se pudo cargar';
+    setError(err.message || 'Error inesperado. Recarga la página.');
+  });
 })();

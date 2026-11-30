@@ -16,6 +16,7 @@ import {
   listOpportunities, insertOpportunity, updateOpportunity, getOpportunity,
 } from './lib/comercial.js';
 import {
+  ensureMandatoryStages, MANDATORY_IDS,
   listStages, insertStage, updateStage, listFields, insertField, updateField, getSettings, setSetting,
 } from './lib/settings.js';
 import { seedDemo, clearDemo } from './lib/demo.js';
@@ -121,6 +122,7 @@ function ensureBootstrap() {
           });
         }
       }
+      await ensureMandatoryStages();
       if ((await countRows('users')) === 0) {
         await insertUser({ id: uid(), name: 'Administrador', username: ADMIN_USER, role: 'admin', active: true, ...hashPin(ADMIN_PIN) });
         console.warn(`Usuario admin creado: "${ADMIN_USER}". Cambia el PIN con ADMIN_PIN antes de usarlo.`);
@@ -1522,6 +1524,9 @@ app.patch('/api/config/crm/stages/:id', auth, CRM_EDIT, wrap(async (req, res) =>
   }
   if (req.body.kind !== undefined) {
     if (!KINDS.includes(req.body.kind)) return res.status(400).json({ error: 'Tipo de etapa no válido' });
+    if (MANDATORY_IDS.includes(req.params.id) && req.body.kind !== (await listStages()).find((st) => st.id === req.params.id)?.kind) {
+      return res.status(400).json({ error: 'Esta columna es obligatoria y no cambia de tipo' });
+    }
     patch.kind = req.body.kind;
   }
   if (req.body.color !== undefined) {
