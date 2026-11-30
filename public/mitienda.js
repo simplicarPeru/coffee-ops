@@ -175,6 +175,8 @@
   let week = null;
   let sched = null;
   let drag = null;
+  let view = 'semana';
+  let focusDay = null;
 
   const isDesktop = () => window.matchMedia('(min-width: 900px)').matches;
   const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -216,18 +218,28 @@
   }
 
   function renderSchedule() {
-    const days = sched.days;
     const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-    $('#week-label').textContent = `${fmt(days[0])} – ${fmt(days[6])}`;
+    $('#week-label').textContent = `${fmt(sched.days[0])} – ${fmt(sched.days[6])}`;
+    if (!focusDay || !sched.days.includes(focusDay)) focusDay = sched.days[0];
+    const dayView = view === 'dia';
+    $('#day-chips').hidden = !dayView;
+    $('#day-chips').innerHTML = sched.days.map((d, i) => `<button data-focus="${d}" class="${d === focusDay ? 'active' : ''}">${DAY_NAMES[i]} ${fmt(d)}</button>`).join('');
+    document.querySelectorAll('#view-switch button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+    const days = dayView ? [focusDay] : sched.days;
+    const cal = $('#cal');
+    cal.style.gridTemplateColumns = dayView ? '52px minmax(0, 1fr)' : '';
+    cal.style.minWidth = dayView ? '0' : '';
+    const summaryOf = (d) => sched.summary.find((x) => x.day === d);
+    const dayName = (d) => DAY_NAMES[sched.days.indexOf(d)];
     $('#min-staff').value = sched.minStaff;
     document.documentElement.style.setProperty('--hour-px', `${HOUR_PX}px`);
     document.documentElement.style.setProperty('--cal-h', `${(HOUR_END - HOUR_START) * HOUR_PX}px`);
 
     $('#legend').innerHTML = sched.staff.map((p) => `<span style="--c:${colorOf(p.id)}">${esc(p.name)}</span>`).join('');
     let head = '<div class="cal-corner"></div>';
-    days.forEach((d, i) => {
-      const s = sched.summary[i];
-      head += `<div class="cal-head">${DAY_NAMES[i]} ${fmt(d)}<span class="small"><span class="sched-status ${s.status}">${s.people} · ${STATUS_TEXT[s.status]}</span></span></div>`;
+    days.forEach((d) => {
+      const s = summaryOf(d);
+      head += `<div class="cal-head">${dayName(d)} ${fmt(d)}<span class="small"><span class="sched-status ${s.status}">pico ${s.people} · ${STATUS_TEXT[s.status]}</span></span></div>`;
     });
     let times = '<div class="cal-times">';
     for (let h = HOUR_START; h <= HOUR_END; h++) times += `<span style="top:${(h - HOUR_START) * HOUR_PX}px">${String(h).padStart(2, '0')}:00</span>`;
@@ -240,9 +252,14 @@
         const top = yOf(toMin(e.start));
         const h = yOf(toMin(e.end)) - top;
         const w = 100 / lanes;
-        const name = sched.staff.find((p) => p.id === e.userId)?.name || '';
-        return `<button class="cal-ev" data-ev="${esc(e.id)}" style="top:${top}px;height:${h}px;left:calc(${lane * w}% + 3px);width:calc(${w}% - 6px);background:${colorOf(e.userId)}">
-          <strong>${esc(name)}</strong>${e.start}–${e.end}</button>`;
+        const full = sched.staff.find((p) => p.id === e.userId)?.name || '';
+        // Con muchos turnos a la vez, la columna es angosta: se muestran iniciales
+        const label = lanes <= 2 || dayView ? full : full.split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+        const short = (t) => (t.endsWith(':00') ? t.slice(0, 2) : t);
+        const showTime = lanes <= 2 || dayView || h >= 40;
+        const timeText = lanes <= 2 || dayView ? `${e.start}–${e.end}` : `${short(e.start)}–${short(e.end)}`;
+        return `<button class="cal-ev ${lanes > 2 ? 'narrow' : ''}" data-ev="${esc(e.id)}" title="${esc(full)} ${e.start}–${e.end}" style="top:${top}px;height:${h}px;left:calc(${lane * w}% + 2px);width:calc(${w}% - 4px);background:${colorOf(e.userId)}">
+          <strong>${esc(label)}</strong>${showTime ? timeText : ''}</button>`;
       }).join('');
       cols += `<div class="cal-day" data-day="${d}">${evs}</div>`;
     });
@@ -301,15 +318,20 @@
   }
 
   function createShift(day, start, end) {
+    const people = sched.staff.map((p) => `
+      <label class="check-row"><input type="checkbox" name="userIds" value="${esc(p.id)}"> <span style="--c:${colorOf(p.id)}" class="dot"></span>${esc(p.name)}</label>`).join('');
     modal(`Nuevo turno · ${day}`, `
-      <label class="field"><span>Persona</span><select class="select" name="userId" required>${staffOptions(null)}</select></label>
       <div class="grid-2 tight">
         <label class="field"><span>Entrada</span><input class="input" type="time" step="900" name="start" required value="${start}"></label>
         <label class="field"><span>Salida</span><input class="input" type="time" step="900" name="end" required value="${end}"></label>
       </div>
-      <p class="small muted">Máximo 8 horas por bloque y 8 horas seguidas.</p>`, async (fd) => {
-      await api('POST', '/api/mi-tienda/horarios', { day, userId: fd.get('userId'), start: fd.get('start'), end: fd.get('end') });
-      toast('Turno creado');
+      <fieldset class="field" style="border:0;padding:0;margin:8px 0 0"><legend class="small muted">Personas con este turno</legend>
+        <div class="check-list">${people}</div></fieldset>
+      <p class="small muted">Máximo 8 horas por bloque y 8 horas seguidas. Si alguna persona no cumple, no se crea ningún turno.</p>`, async (fd) => {
+      const userIds = fd.getAll('userIds');
+      if (!userIds.length) throw new Error('Elige al menos una persona');
+      await api('POST', '/api/mi-tienda/horarios', { day, userIds, start: fd.get('start'), end: fd.get('end') });
+      toast(userIds.length > 1 ? `${userIds.length} turnos creados` : 'Turno creado');
       await loadSchedule(week);
     }, 'Crear turno');
   }
@@ -378,11 +400,22 @@
     $('#week-prev').addEventListener('click', () => shiftWeek(-1));
     $('#week-next').addEventListener('click', () => shiftWeek(1));
     $('#min-save').addEventListener('click', saveMinStaff);
-    const cal = $('#cal');
-    cal.addEventListener('mousedown', startDrag);
-    cal.addEventListener('click', (e) => {
+    $('#cal').addEventListener('mousedown', startDrag);
+    $('#cal').addEventListener('click', (e) => {
       const ev = e.target.closest('[data-ev]');
       if (ev && sched.canManage) editShift(ev.dataset.ev);
+    });
+    $('#view-switch').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-view]');
+      if (!b) return;
+      view = b.dataset.view;
+      renderSchedule();
+    });
+    $('#day-chips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-focus]');
+      if (!b) return;
+      focusDay = b.dataset.focus;
+      renderSchedule();
     });
     window.addEventListener('mousemove', moveDrag);
     window.addEventListener('mouseup', endDrag);

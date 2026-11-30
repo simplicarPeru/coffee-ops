@@ -23,7 +23,7 @@ import {
 import { seedDemo, clearDemo } from './lib/demo.js';
 import { timing } from './lib/db.js';
 import {
-  listWeekEntries, insertEntry, updateEntry, deleteEntry, userDayEntries, capacityRange, getMinStaff, setMinStaff,
+  listWeekEntries, insertEntry, updateEntry, deleteEntry, userDayEntries, listAllStoresEntries, getMinStaff, setMinStaff,
 } from './lib/schedule.js';
 import {
   listTypes, insertType, listProducts, insertProduct, updateProduct,
@@ -1480,8 +1480,25 @@ function weekDays(monday) {
   });
 }
 
-// Compara el personal programado con el mínimo de la tienda
+// Compara el pico de personas trabajando a la vez con el mínimo de la tienda
 const capacityStatus = (people, minStaff) => (people < minStaff ? 'corto' : people > minStaff ? 'sobra' : 'ok');
+
+// Máximo de personas trabajando al mismo tiempo en un día
+function peakPeople(entries) {
+  const events = [];
+  for (const e of entries) {
+    events.push({ t: toMin(e.start), d: 1 });
+    events.push({ t: toMin(e.end), d: -1 });
+  }
+  events.sort((a, b) => a.t - b.t || a.d - b.d); // primero salidas, luego entradas a la misma hora
+  let cur = 0;
+  let peak = 0;
+  for (const ev of events) {
+    cur += ev.d;
+    if (cur > peak) peak = cur;
+  }
+  return peak;
+}
 
 function validWeekParam(raw) {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(String(raw || '')) ? String(raw) : lima().today;
@@ -1531,7 +1548,7 @@ app.get('/api/mi-tienda/horarios', auth, leaderOnly, myStore, wrap(async (req, r
   const entries = await listWeekEntries(store.id, days[0], days[6]);
   const minStaff = await getMinStaff(store.id);
   const summary = days.map((day) => {
-    const people = new Set(entries.filter((e) => e.day === day).map((e) => e.userId)).size;
+    const people = peakPeople(entries.filter((e) => e.day === day));
     return { day, people, status: capacityStatus(people, minStaff) };
   });
   res.json({
@@ -1546,20 +1563,31 @@ app.get('/api/mi-tienda/horarios', auth, leaderOnly, myStore, wrap(async (req, r
   });
 }));
 
+// Crea el mismo turno para una o varias personas. Si una no cumple, no se crea ninguno.
 app.post('/api/mi-tienda/horarios', auth, leaderOnly, myStore, wrap(async (req, res) => {
   const store = req.store;
   const b = req.body;
   if (!DAY_OK(b.day)) return res.status(400).json({ error: 'Día no válido' });
-  if (!store.leaderId || ![store.leaderId, ...store.baristaIds].includes(b.userId)) {
-    return res.status(400).json({ error: 'Esa persona no es parte de tu tienda' });
-  }
+  const members = [store.leaderId, ...store.baristaIds].filter(Boolean);
+  const userIds = [...new Set(Array.isArray(b.userIds) ? b.userIds : [b.userId])].filter(Boolean);
+  if (!userIds.length) return res.status(400).json({ error: 'Elige al menos una persona' });
+  if (userIds.some((id) => !members.includes(id))) return res.status(400).json({ error: 'Esa persona no es parte de tu tienda' });
   if (!TIME_OK(b.start) || !TIME_OK(b.end)) return res.status(400).json({ error: 'Las horas deben tener formato HH:MM' });
-  const existing = await userDayEntries(store.id, b.userId, b.day);
-  const problem = checkShift(existing, { start: b.start, end: b.end });
-  if (problem) return res.status(400).json({ error: problem });
-  const id = uid();
-  await insertEntry({ id, storeId: store.id, userId: b.userId, day: b.day, start: b.start, end: b.end, createdBy: req.user.id });
-  res.status(201).json({ ok: true, id });
+  for (const userId of userIds) {
+    const existing = await userDayEntries(store.id, userId, b.day);
+    const problem = checkShift(existing, { start: b.start, end: b.end });
+    if (problem) {
+      const name = (await listUsersByIds([userId]))[0]?.name || '';
+      return res.status(400).json({ error: name ? `${name}: ${problem}` : problem });
+    }
+  }
+  const ids = [];
+  for (const userId of userIds) {
+    const id = uid();
+    await insertEntry({ id, storeId: store.id, userId, day: b.day, start: b.start, end: b.end, createdBy: req.user.id });
+    ids.push(id);
+  }
+  res.status(201).json({ ok: true, ids });
 }));
 
 app.put('/api/mi-tienda/horarios/:id', auth, leaderOnly, myStore, wrap(async (req, res) => {
@@ -1591,22 +1619,17 @@ app.patch('/api/mi-tienda/minimo', auth, leaderOnly, myStore, wrap(async (req, r
 app.get('/api/capacidad', auth, COMERCIAL, wrap(async (req, res) => {
   const monday = validWeekParam(req.query.week);
   const days = weekDays(monday);
-  const rows = await capacityRange(days[0], days[6]);
-  const byStore = new Map();
-  for (const r of rows) {
-    if (!byStore.has(r.store_id)) byStore.set(r.store_id, { id: r.store_id, name: r.name, minStaff: r.min_staff, byDay: new Map() });
-    if (r.day) byStore.get(r.store_id).byDay.set(String(r.day), { people: r.people, hours: Math.round(r.hours * 10) / 10 });
-  }
-  const stores = [...byStore.values()].map((s) => ({
-    id: s.id,
-    name: s.name,
-    minStaff: s.minStaff,
+  const { stores, entries } = await listAllStoresEntries(days[0], days[6]);
+  const stores_out = stores.map((st) => ({
+    id: st.id,
+    name: st.name,
+    minStaff: st.minStaff,
     days: days.map((date) => {
-      const d = s.byDay.get(date) || { people: 0, hours: 0 };
-      return { date, people: d.people, hours: d.hours, status: capacityStatus(d.people, s.minStaff) };
+      const people = peakPeople(entries.filter((e) => e.storeId === st.id && e.day === date));
+      return { date, people, status: capacityStatus(people, st.minStaff) };
     }),
   }));
-  res.json({ weekStart: monday, days, stores });
+  res.json({ weekStart: monday, days, stores: stores_out });
 }));
 
 // ---------- Logística y tostaduría ----------

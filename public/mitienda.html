@@ -12,8 +12,15 @@
   <link rel="stylesheet" href="/theme.css">
   <style>
     .store-app.wide { max-width: 1400px; }
+    .view-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+    .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+    .seg button { border: 0; background: transparent; padding: 5px 14px; border-radius: 999px; font-size: 13px; color: var(--muted); cursor: pointer; }
+    .seg button.active { background: #1b1b1d; color: #fff; }
+    .day-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .day-chips button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; cursor: pointer; }
+    .day-chips button.active { background: var(--lime); border-color: transparent; font-weight: 600; }
     .cal-scroll { overflow-x: auto; }
-    .cal { display: grid; grid-template-columns: 52px repeat(7, minmax(150px, 1fr)); min-width: 1100px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+    .cal { display: grid; grid-template-columns: 52px repeat(7, minmax(170px, 1fr)); min-width: 1240px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
     .cal-head { padding: 8px 6px; text-align: center; font-size: 13px; border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 2; }
     .cal-head .small { display: block; margin-top: 2px; }
     .cal-corner { border-bottom: 1px solid var(--line); background: var(--bg); }
@@ -23,6 +30,12 @@
       background-image: repeating-linear-gradient(to bottom, var(--line-soft) 0 1px, transparent 1px var(--hour-px)); }
     .cal-ev { position: absolute; box-sizing: border-box; border: 0; border-left: 4px solid rgba(0,0,0,.25); border-radius: 8px; padding: 4px 6px; font-size: 12px; line-height: 1.25; text-align: left; overflow: hidden; color: #1b1b1d; cursor: pointer; }
     .cal-ev strong { display: block; font-size: 12.5px; }
+    .cal-ev.narrow { font-size: 11px; padding: 3px 3px; }
+    .cal-ev.narrow strong { font-size: 11.5px; }
+    .cal-ev.narrow { white-space: nowrap; }
+    .check-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; max-height: 260px; overflow: auto; }
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+    .check-row .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--c); display: inline-block; }
     .cal-ev:hover { filter: brightness(.97); outline: 2px solid #1b1b1d; }
     .cal-preview { position: absolute; left: 4px; right: 4px; border: 2px dashed #1b1b1d; border-radius: 8px; background: rgba(27,27,29,.06); pointer-events: none; }
     .cal-foot { display: grid; grid-template-columns: minmax(0, 260px) 1fr; gap: 16px; align-items: end; margin-top: 14px; }
@@ -85,13 +98,20 @@
           <button class="btn ghost small" id="week-next" aria-label="Semana siguiente">›</button>
         </div>
       </header>
+      <div class="view-bar">
+        <div class="seg" id="view-switch">
+          <button class="active" data-view="semana">Semana</button>
+          <button data-view="dia">Día</button>
+        </div>
+        <div class="day-chips" id="day-chips" hidden></div>
+      </div>
       <p class="small muted" style="margin:0 0 10px">Arrastra sobre un día para crear un turno (de 15 minutos en 15 minutos). Toca un turno para cambiar sus horas. Máximo 8 horas por bloque y 8 horas seguidas: deja al menos 1 hora de pausa entre bloques.</p>
       <div id="legend" class="legend"></div>
       <div class="cal-scroll"><div class="cal" id="cal"></div></div>
       <div class="cal-foot">
         <label class="field" style="margin:0"><span>Personal mínimo por día</span>
           <div class="controls"><input class="input" type="number" min="0" max="20" id="min-staff" style="max-width:110px"><button class="btn ghost small" id="min-save">Guardar</button></div></label>
-        <p class="small muted" style="margin:0">Un día <strong>corto</strong> tiene menos personas que el mínimo. Un día <strong>sobra</strong> tiene más: puede prestar personal a un evento.</p>
+        <p class="small muted" style="margin:0">Es el personal mínimo <strong>trabajando al mismo tiempo</strong>. El pico del día es la mayor cantidad de personas a la vez. Un día <strong>corto</strong> queda debajo del mínimo; <strong>sobra</strong> tiene más: puede prestar personal a un evento.</p>
       </div>
     </section>
 
