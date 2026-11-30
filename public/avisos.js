@@ -143,6 +143,7 @@
     try {
       const d = await api('GET', `/api/logistics/consolidated?${q}`);
       setError('');
+      $('#subtitle').textContent = `${d.byType.length} tipo(s) de producto en el periodo`;
       if (!$('#from').value) $('#from').value = d.from;
       if (!$('#to').value) $('#to').value = d.to;
       const totalKg = d.byProduct.filter((p) => p.unit === 'kg').reduce((n, p) => n + p.qty, 0);

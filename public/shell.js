@@ -19,6 +19,15 @@ window.Shell = (() => {
         { id: 'comercial-resumen', label: 'Resumen', href: '/comercial?tab=resumen' },
         { id: 'comercial-crm', label: 'CRM', href: '/comercial?tab=crm' },
         { id: 'comercial-pedidos', label: 'Pedidos B2B', href: '/comercial?tab=pedidos' },
+        { id: 'comercial-capacidad', label: 'Capacidad', href: '/comercial?tab=capacidad' },
+      ],
+    },
+    {
+      key: 'almacen',
+      title: 'Almacén',
+      roles: ['tostaduria'],
+      links: [
+        { id: 'avisos', label: 'Avisos de almacén', href: '/avisos' },
       ],
     },
     {
@@ -110,7 +119,7 @@ window.Shell = (() => {
     const sidebar = document.getElementById('sidebar');
     const visible = SECTIONS.filter((sec) => sec.roles.includes(user.role));
     if (!visible.length) {
-      location.href = user.role === 'leader' || user.role === 'barista' ? '/tienda' : '/login';
+      location.href = user.role === 'leader' || user.role === 'barista' ? '/mitienda' : (HOME[user.role] || '/login');
       return user;
     }
     sidebar.innerHTML = `
