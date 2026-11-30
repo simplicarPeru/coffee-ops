@@ -32,9 +32,16 @@
     {
       "source": "/configuracion",
       "destination": "/configuracion.html"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
     }
   ],
   "functions": {
+    "api/index.js": {
+      "maxDuration": 60
+    },
     "api/[...all].js": {
       "maxDuration": 60
     }
