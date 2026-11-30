@@ -3,7 +3,7 @@
   const { api, esc, toast, modal } = App;
 
   const MOMENT_KEYS = ['opening', 'midday', 'closing'];
-  const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', leader: 'Líder', barista: 'Barista' };
+  const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y logística', leader: 'Líder', barista: 'Barista' };
   const STATE_LABEL = { complete: 'Completo', in_progress: 'En curso', late: 'Atrasado', incomplete: 'Incompleto', pending: 'Pendiente' };
 
   let me = null;
@@ -36,12 +36,13 @@
   }
 
   function buildNav() {
-    const items = [['hoy', 'Hoy'], ['reportes', 'Reportes'], ['comercial', 'Comercial']];
+    const items = [['hoy', 'Hoy'], ['reportes', 'Reportes'], ['comercial', 'Comercial'], ['logistica', 'Logística']];
     if (isAdmin()) items.push(['tiendas', 'Tiendas'], ['usuarios', 'Usuarios']);
     $('#nav').innerHTML = items.map(([v, l]) => `<button data-view="${v}">${l}</button>`).join('');
     $('#nav').addEventListener('click', (e) => {
       const b = e.target.closest('[data-view]');
       if (b && b.dataset.view === 'comercial') return (location.href = '/comercial');
+      if (b && b.dataset.view === 'logistica') return (location.href = '/logistica');
       if (b) {
         const url = new URL(location.href);
         url.searchParams.set('view', b.dataset.view);
@@ -465,6 +466,7 @@
     }
     if (me.role === 'leader' || me.role === 'barista') return (location.href = '/tienda');
     if (me.role === 'comercial') return (location.href = '/comercial');
+    if (me.role === 'tostaduria') return (location.href = '/logistica');
 
     config = await api('GET', '/api/config');
     statusLabel = config.statusLabel;

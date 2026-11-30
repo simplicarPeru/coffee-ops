@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Tostaduría y logística · Operación de tiendas</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">☕</div>
+        <div>
+          <h1>Tostaduría y logística</h1>
+          <p id="subtitle">Cargando…</p>
+        </div>
+      </div>
+      <div class="controls">
+        <nav class="nav" id="nav" aria-label="Secciones">
+          <button data-tab="notif">Notificaciones <span class="badge" id="badge" hidden>0</span></button>
+          <button data-tab="pedidos">Pedidos</button>
+          <button data-tab="consolidado">Consolidado</button>
+        </nav>
+        <a class="btn ghost small" id="back-panel" href="/" hidden>Panel de tiendas</a>
+        <span class="who" id="who"></span>
+        <button class="btn ghost small" id="logout">Salir</button>
+      </div>
+    </header>
+
+    <div id="error" class="error-banner" hidden></div>
+
+    <!-- Notificaciones -->
+    <section id="tab-notif">
+      <div class="toolbar">
+        <h2>Avisos para la central</h2>
+        <button class="btn ghost small" id="read-all">Marcar todo como leído</button>
+      </div>
+      <div class="stack" id="notif-list"></div>
+    </section>
+
+    <!-- Pedidos -->
+    <section id="tab-pedidos" hidden>
+      <div class="toolbar">
+        <div class="controls">
+          <select class="select" id="source-filter" aria-label="Origen">
+            <option value="">Todos los orígenes</option>
+            <option value="b2b">Clientes B2B</option>
+            <option value="tienda">Insumos de tiendas</option>
+          </select>
+          <select class="select" id="status-filter" aria-label="Estado">
+            <option value="">Todos los estados</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="preparando">Preparando</option>
+            <option value="en_ruta">En ruta</option>
+            <option value="entregado">Entregado</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </div>
+      </div>
+      <div class="card"><div class="table-wrap"><table class="data" id="orders-table"></table></div></div>
+    </section>
+
+    <!-- Consolidado -->
+    <section id="tab-consolidado" hidden>
+      <div class="toolbar">
+        <h2>Qué tostar y despachar</h2>
+        <div class="controls">
+          <input class="input" type="date" id="from" aria-label="Desde">
+          <span class="muted small">a</span>
+          <input class="input" type="date" id="to" aria-label="Hasta">
+        </div>
+      </div>
+      <div class="kpi-grid" id="cons-kpis"></div>
+      <div class="grid-2">
+        <section class="card row-card">
+          <header><h3>Por tipo</h3></header>
+          <div id="cons-types"></div>
+        </section>
+        <section class="card row-card">
+          <header><h3>Por día de entrega</h3></header>
+          <div id="cons-days"></div>
+        </section>
+      </div>
+      <div class="card"><div class="table-wrap"><table class="data" id="cons-products"></table></div></div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+  <script src="/logistica.js"></script>
+</body>
+</html>

@@ -140,3 +140,86 @@ create table if not exists b2b_orders (
 alter table crm_contacts enable row level security;
 alter table crm_opportunities enable row level security;
 alter table b2b_orders enable row level security;
+
+-- ---------- Pedidos unificados, catálogo, logística y notificaciones ----------
+-- Pedidos B2B (comercial) y pedidos de insumos de tienda viven en la misma tabla.
+alter table users drop constraint if exists users_role_check;
+alter table users add constraint users_role_check
+  check (role in ('admin', 'administrativo', 'comercial', 'tostaduria', 'leader', 'barista'));
+
+create table if not exists product_types (
+  id text primary key,
+  name text not null unique,
+  description text not null default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists products (
+  id text primary key,
+  sku text not null default '',
+  name text not null,
+  type_id text references product_types(id) on delete set null,
+  unit text not null default 'unidad',     -- kg, unidad, paquete…
+  price numeric(12, 2) not null default 0,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists orders (
+  id text primary key,
+  source text not null check (source in ('b2b', 'tienda')),
+  customer text not null,
+  store_id text references stores(id) on delete set null,
+  contact_name text not null default '',
+  phone text not null default '',
+  address text not null default '',
+  status text not null default 'pendiente'
+    check (status in ('pendiente', 'preparando', 'en_ruta', 'entregado', 'cancelado')),
+  delivery_date date,
+  delivery_window text not null default '',
+  assigned_to text not null default '',
+  notes text not null default '',
+  total numeric(12, 2) not null default 0,
+  proof jsonb,                              -- {file, at, by}: foto de entrega
+  delivered_at timestamptz,
+  requested_by text,
+  created_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists order_items (
+  id text primary key,
+  order_id text not null references orders(id) on delete cascade,
+  product_id text references products(id) on delete set null,
+  product_name text not null,
+  qty integer not null check (qty > 0),
+  unit_price numeric(12, 2) not null default 0,
+  line_total numeric(12, 2) not null default 0,
+  seq integer not null default 0
+);
+
+create table if not exists notifications (
+  id text primary key,
+  audience text[] not null,                 -- roles que deben verlas: tostaduria, comercial, admin…
+  kind text not null,
+  title text not null,
+  body text not null default '',
+  order_id text references orders(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  read_by text[] not null default '{}'
+);
+
+create index if not exists orders_status_idx on orders (status, delivery_date);
+create index if not exists order_items_order_idx on order_items (order_id);
+create index if not exists notifications_created_idx on notifications (created_at desc);
+
+-- Reemplaza la tabla de la primera versión de pedidos B2B (no tenía datos reales).
+drop table if exists b2b_orders;
+
+alter table product_types enable row level security;
+alter table products enable row level security;
+alter table orders enable row level security;
+alter table order_items enable row level security;
+alter table notifications enable row level security;

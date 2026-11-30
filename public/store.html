@@ -48,6 +48,18 @@
       <nav class="tabs" id="tabs" aria-label="Momento del día"></nav>
       <section class="card summary" id="summary"></section>
       <div class="checklist" id="checklist"></div>
+
+      <section class="card supply" id="supply">
+        <header><h3>Pedir insumos</h3><span class="small muted">Se envían a logística</span></header>
+        <div id="supply-products"></div>
+        <div class="grid-2 tight">
+          <label class="field"><span>Fecha de entrega</span><input class="input" type="date" id="supply-date"></label>
+          <label class="field"><span>Notas</span><input class="input" id="supply-notes" maxlength="500" placeholder="Ej.: bajo stock de vasos"></label>
+        </div>
+        <button class="btn" id="supply-send">Enviar pedido de insumos</button>
+        <h4 class="small muted" style="margin:6px 0 0">Mis pedidos de insumos</h4>
+        <div class="supply-list" id="supply-list"></div>
+      </section>
     </div>
   </main>
 

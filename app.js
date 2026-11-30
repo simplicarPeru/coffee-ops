@@ -14,8 +14,12 @@ import { uploadPhoto, removePhoto, signUrls, LOCAL_UPLOADS_DIR, storageMode } fr
 import {
   listContacts, insertContact, updateContact,
   listOpportunities, insertOpportunity, updateOpportunity, getOpportunity,
-  listOrders, getOrder, insertOrder, updateOrder,
 } from './lib/comercial.js';
+import {
+  listTypes, insertType, listProducts, insertProduct, updateProduct,
+  listOrders, getOrder, insertOrder, updateOrder,
+  insertNotification, listNotifications, markNotificationsRead,
+} from './lib/orders.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
@@ -28,8 +32,8 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const PIN_RE = /^\d{4,6}$/;
 const USERNAME_RE = /^[a-z0-9._-]{3,30}$/i;
 // admin: administración del sistema. administrativo: rol que aprueba aperturas (cualquier persona con ese rol).
-const ROLES = ['admin', 'administrativo', 'comercial', 'leader', 'barista'];
-const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', leader: 'Líder', barista: 'Barista' };
+const ROLES = ['admin', 'administrativo', 'comercial', 'tostaduria', 'leader', 'barista'];
+const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y logística', leader: 'Líder', barista: 'Barista' };
 const ALLOWED_MIME = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
@@ -115,6 +119,26 @@ function ensureBootstrap() {
       if ((await countRows('users')) === 0) {
         await insertUser({ id: uid(), name: 'Administrador', username: ADMIN_USER, role: 'admin', active: true, ...hashPin(ADMIN_PIN) });
         console.warn(`Usuario admin creado: "${ADMIN_USER}". Cambia el PIN con ADMIN_PIN antes de usarlo.`);
+      }
+      if ((await countRows('product_types')) === 0) {
+        // Catálogo de ejemplo: editar desde el catálogo con los productos reales
+        const types = [
+          { id: uid(), name: 'Café en grano', description: 'Para tostar' },
+          { id: uid(), name: 'Café molido', description: '' },
+          { id: uid(), name: 'Accesorios', description: '' },
+          { id: uid(), name: 'Insumos de tienda', description: 'Vasos, tapas, servilletas' },
+        ];
+        for (const t of types) await insertType(t);
+        const typeId = (name) => types.find((t) => t.name === name).id;
+        const samples = [
+          { name: 'Café de especialidad 1 kg (grano)', type: 'Café en grano', unit: 'kg', price: 65 },
+          { name: 'Café de especialidad 250 g (molido)', type: 'Café molido', unit: 'unidad', price: 22 },
+          { name: 'Filtro V60 (caja de 100)', type: 'Accesorios', unit: 'caja', price: 12.5 },
+          { name: 'Vasos 12 oz (paquete de 50)', type: 'Insumos de tienda', unit: 'paquete', price: 18 },
+        ];
+        for (const p of samples) {
+          await insertProduct({ id: uid(), sku: '', name: p.name, typeId: typeId(p.type), unit: p.unit, price: p.price });
+        }
       }
     })().catch((err) => {
       bootPromise = null; // reintentar en la siguiente petición
@@ -274,7 +298,7 @@ function storeDayView(ctx, idx, store, date, today, hhmm) {
     leader: ctx.users.find((u) => u.id === store.leaderId)?.name || null,
     baristas: store.baristaIds.map((id) => ctx.users.find((u) => u.id === id)?.name).filter(Boolean),
     status,
-    statusLabel: STATUS_LABEL[status],
+    statusLabel: ORDER_STATUS_LABEL[status],
     approval: approval
       ? { status: approval.status, byName: approval.byName, at: approval.at, note: approval.note || '' }
       : null,
@@ -435,6 +459,7 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
 app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
 app.get('/tienda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store.html')));
 app.get('/comercial', (req, res) => res.sendFile(path.join(__dirname, 'public', 'comercial.html')));
+app.get('/logistica', (req, res) => res.sendFile(path.join(__dirname, 'public', 'logistica.html')));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 if (storageMode === 'local') app.use('/uploads', express.static(LOCAL_UPLOADS_DIR));
 
@@ -825,7 +850,7 @@ function openingRows(ctx, idx, today, nowHhmm, month) {
         openedAt,
         onTime: openedAt ? openedAt <= store.openBy : null,
         statusKey: status,
-        status: STATUS_LABEL[status],
+        status: ORDER_STATUS_LABEL[status],
         approvedBy: approval?.byName || '',
         approvedRole: approval ? ROLE_LABEL[approval.role] || '' : '',
         approvedAt: approval ? hhmmOf(approval.at) : '',
@@ -895,6 +920,8 @@ const STAGES = ['lead', 'contactado', 'propuesta', 'negociacion', 'ganado', 'per
 const OPEN_STAGES = ['lead', 'contactado', 'propuesta', 'negociacion'];
 const ORDER_STATUSES = ['pendiente', 'preparando', 'en_ruta', 'entregado', 'cancelado'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ORDER_STATUS_LABEL = { pendiente: 'Pendiente', preparando: 'Preparando', en_ruta: 'En ruta', entregado: 'Entregado', cancelado: 'Cancelado' };
+const normName = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 
 const optDate = (v) => (v ? (DATE_RE.test(String(v)) ? String(v) : 'bad') : null);
 const sum = (list, fn) => list.reduce((n, x) => n + fn(x), 0);
@@ -926,7 +953,7 @@ function parseOrderItems(raw) {
 app.get('/api/comercial/summary', auth, COMERCIAL, wrap(async (req, res) => {
   const { today } = lima();
   const month = today.slice(0, 7);
-  const [opps, orders, contacts] = await Promise.all([listOpportunities(), listOrders(), listContacts()]);
+  const [opps, orders, contacts] = await Promise.all([listOpportunities(), listOrders({ source: 'b2b' }), listContacts()]);
   const contactName = new Map(contacts.map((c) => [c.id, c.name]));
   const oppView = (o) => ({ id: o.id, title: o.title, contact: contactName.get(o.contactId) || '', stage: o.stage, nextAction: o.nextAction, nextActionDate: o.nextActionDate, estimatedValue: o.estimatedValue, probability: o.probability });
 
@@ -1080,7 +1107,7 @@ app.patch('/api/comercial/opportunities/:id', auth, COMERCIAL, wrap(async (req, 
 
 // Pedidos B2B
 app.get('/api/comercial/orders', auth, COMERCIAL, wrap(async (req, res) => {
-  res.json(await attachPhotoUrls({ orders: await listOrders() }));
+  res.json(await attachPhotoUrls({ orders: await listOrders({ source: 'b2b' }) }));
 }));
 
 function orderFields(b, existing = {}) {
@@ -1118,15 +1145,22 @@ function orderFields(b, existing = {}) {
 app.post('/api/comercial/orders', auth, COMERCIAL, wrap(async (req, res) => {
   const v = orderFields({ ...req.body, status: 'pendiente' });
   if (v.error) return res.status(400).json({ error: v.error });
-  const order = { id: uid(), ...v.data, createdBy: req.user.id };
+  const order = { id: uid(), ...v.data, source: 'b2b', createdBy: req.user.id };
   await insertOrder(order);
+  await insertNotification({
+    audience: ['tostaduria', 'admin'],
+    kind: 'b2b.nuevo',
+    title: `Nuevo pedido B2B: ${order.customer}`,
+    body: `Entrega ${order.deliveryDate || 'por definir'} ${order.deliveryWindow || ''} · S/ ${order.total}`.trim(),
+    orderId: order.id,
+  });
   await insertEvents([{ type: 'comercial.order.created', userId: req.user.id, userName: req.user.name, detail: { id: order.id, customer: order.customer, total: order.total } }]);
   res.status(201).json({ ok: true, id: order.id });
 }));
 
 app.patch('/api/comercial/orders/:id', auth, COMERCIAL, wrap(async (req, res) => {
   const current = await getOrder(req.params.id);
-  if (!current) return res.status(404).json({ error: 'Pedido no encontrado' });
+  if (!current || current.source !== 'b2b') return res.status(404).json({ error: 'Pedido no encontrado' });
   const v = orderFields(req.body, current);
   if (v.error) return res.status(400).json({ error: v.error });
 
@@ -1143,6 +1177,13 @@ app.patch('/api/comercial/orders/:id', auth, COMERCIAL, wrap(async (req, res) =>
       userName: req.user.name,
       detail: { id: current.id, customer: current.customer, from: current.status, to: v.data.status },
     }]);
+    await insertNotification({
+      audience: ['tostaduria', 'admin'],
+      kind: 'order.status',
+      title: `${current.customer}: ${ORDER_STATUS_LABEL[v.data.status]}`,
+      body: `Cambió de ${ORDER_STATUS_LABEL[current.status]} a ${ORDER_STATUS_LABEL[v.data.status]}`,
+      orderId: current.id,
+    });
   }
   res.json({ ok: true });
 }));
@@ -1159,6 +1200,238 @@ app.post('/api/comercial/orders/:id/proof', auth, COMERCIAL, upload.single('phot
   await updateOrder(order.id, { proof: { file: relPath, at: new Date().toISOString(), by: req.user.name } });
   await insertEvents([{ type: 'comercial.order.proof', userId: req.user.id, userName: req.user.name, detail: { id: order.id, customer: order.customer } }]);
   res.status(201).json({ ok: true });
+}));
+
+// ---------- Catálogo de productos ----------
+const CATALOG = requireRoles('admin', 'comercial');
+
+app.get('/api/catalog', auth, wrap(async (req, res) => {
+  res.json({ types: await listTypes(), products: await listProducts() });
+}));
+
+app.post('/api/catalog/types', auth, CATALOG, wrap(async (req, res) => {
+  const name = cleanText(req.body.name, 60);
+  if (name.length < 2) return res.status(400).json({ error: 'El nombre del tipo es obligatorio' });
+  try {
+    await insertType({ id: uid(), name, description: cleanText(req.body.description, 200) });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Ese tipo ya existe' });
+    throw err;
+  }
+  res.status(201).json({ ok: true });
+}));
+
+function productFields(b, existing = {}) {
+  const name = b.name !== undefined ? cleanText(b.name, 120) : existing.name;
+  if (!name || name.length < 2) return { error: 'El nombre del producto es obligatorio' };
+  const price = b.price !== undefined ? Number(b.price) : existing.price ?? 0;
+  if (!Number.isFinite(price) || price < 0) return { error: 'El precio no es válido' };
+  return {
+    data: {
+      name,
+      sku: b.sku !== undefined ? cleanText(b.sku, 40) : existing.sku || '',
+      typeId: b.typeId !== undefined ? b.typeId || null : existing.typeId || null,
+      unit: b.unit !== undefined ? cleanText(b.unit, 20) || 'unidad' : existing.unit || 'unidad',
+      price,
+      active: b.active !== undefined ? !!b.active : existing.active ?? true,
+    },
+  };
+}
+
+app.post('/api/catalog/products', auth, CATALOG, wrap(async (req, res) => {
+  const v = productFields(req.body);
+  if (v.error) return res.status(400).json({ error: v.error });
+  const product = { id: uid(), ...v.data };
+  await insertProduct(product);
+  res.status(201).json({ ok: true, id: product.id });
+}));
+
+app.patch('/api/catalog/products/:id', auth, CATALOG, wrap(async (req, res) => {
+  const current = (await listProducts()).find((p) => p.id === req.params.id);
+  if (!current) return res.status(404).json({ error: 'Producto no encontrado' });
+  const v = productFields(req.body, current);
+  if (v.error) return res.status(400).json({ error: v.error });
+  await updateProduct(current.id, v.data);
+  res.json({ ok: true });
+}));
+
+// ---------- Pedidos de insumos desde tiendas ----------
+const addDays = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+app.post('/api/stores/:id/supply-orders', auth, wrap(async (req, res) => {
+  const { today } = lima();
+  const ctx = await loadContext({ from: today, to: today });
+  const store = ctx.stores.find((s) => s.id === req.params.id);
+  if (!store) return res.status(404).json({ error: 'Tienda no encontrada' });
+  const isStaff = membersOf(ctx, store).some((u) => u.id === req.user.id);
+  if (!isStaff && req.user.role !== 'admin') return res.status(403).json({ error: 'Solo el personal de la tienda puede pedir insumos' });
+
+  const deliveryDate = optDate(req.body.deliveryDate);
+  if (deliveryDate === 'bad') return res.status(400).json({ error: 'La fecha de entrega debe tener formato AAAA-MM-DD' });
+  const lines = Array.isArray(req.body.items) ? req.body.items : [];
+  if (!lines.length) return res.status(400).json({ error: 'Agrega al menos un producto' });
+
+  const catalog = await listProducts();
+  const items = [];
+  for (const line of lines) {
+    const p = catalog.find((c) => c.id === line.productId && c.active);
+    if (!p) return res.status(400).json({ error: 'Hay un producto que ya no está disponible' });
+    const qty = Number(line.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 999) return res.status(400).json({ error: 'La cantidad debe ser entre 1 y 999' });
+    items.push({ productId: p.id, product: p.name, qty, unitPrice: p.price });
+  }
+  const total = Math.round(sum(items, (i) => i.qty * i.unitPrice) * 100) / 100;
+  const order = {
+    id: uid(),
+    source: 'tienda',
+    customer: store.name,
+    storeId: store.id,
+    contactName: req.user.name,
+    status: 'pendiente',
+    deliveryDate,
+    deliveryWindow: cleanText(req.body.deliveryWindow, 40),
+    notes: cleanText(req.body.notes, 500),
+    items,
+    total,
+    requestedBy: req.user.id,
+    createdBy: req.user.id,
+  };
+  await insertOrder(order);
+  await insertNotification({
+    audience: ['tostaduria', 'admin'],
+    kind: 'tienda.insumos',
+    title: `Pedido de insumos: ${store.name}`,
+    body: `${items.length} producto(s) · entrega ${deliveryDate || 'por definir'}`,
+    orderId: order.id,
+  });
+  await insertEvents([{ type: 'order.created', userId: req.user.id, userName: req.user.name, detail: { id: order.id, source: 'tienda', storeId: store.id } }]);
+  res.status(201).json({ ok: true, id: order.id });
+}));
+
+app.get('/api/stores/:id/supply-orders', auth, wrap(async (req, res) => {
+  const { today } = lima();
+  const ctx = await loadContext({ from: today, to: today });
+  const store = ctx.stores.find((s) => s.id === req.params.id);
+  if (!store) return res.status(404).json({ error: 'Tienda no encontrada' });
+  const isStaff = membersOf(ctx, store).some((u) => u.id === req.user.id);
+  if (!isStaff && req.user.role !== 'admin') return res.status(403).json({ error: 'Esta tienda no es tuya' });
+  res.json(await attachPhotoUrls({ orders: await listOrders({ source: 'tienda', storeId: store.id }) }));
+}));
+
+// ---------- Logística y tostaduría ----------
+app.get('/api/orders', auth, requireRoles('admin', 'administrativo', 'tostaduria', 'comercial'), wrap(async (req, res) => {
+  const filter = {};
+  if (req.user.role === 'comercial') filter.source = 'b2b';
+  else if (['b2b', 'tienda'].includes(req.query.source)) filter.source = req.query.source;
+  if (ORDER_STATUSES.includes(req.query.status)) filter.status = req.query.status;
+  res.json(await attachPhotoUrls({ orders: await listOrders(filter) }));
+}));
+
+app.patch('/api/orders/:id/status', auth, requireRoles('admin', 'tostaduria', 'comercial'), wrap(async (req, res) => {
+  const order = await getOrder(req.params.id);
+  if (!order) return res.status(404).json({ error: 'Pedido no encontrado' });
+  if (req.user.role === 'comercial' && order.source !== 'b2b') return res.status(403).json({ error: 'Solo logística cambia pedidos de tiendas' });
+  const status = req.body.status;
+  if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ error: 'Estado no válido' });
+  if (status === order.status) return res.json({ ok: true });
+
+  await updateOrder(order.id, {
+    status,
+    deliveredAt: status === 'entregado' ? new Date().toISOString() : null,
+  });
+  await insertEvents([{
+    type: 'order.status',
+    userId: req.user.id,
+    userName: req.user.name,
+    detail: { id: order.id, source: order.source, customer: order.customer, from: order.status, to: status },
+  }]);
+  if (order.source === 'b2b') {
+    await insertNotification({
+      audience: req.user.role === 'comercial' ? ['tostaduria', 'admin'] : ['comercial', 'admin'],
+      kind: 'order.status',
+      title: `${order.customer}: ${ORDER_STATUS_LABEL[status]}`,
+      body: `Cambió de ${ORDER_STATUS_LABEL[order.status]} a ${ORDER_STATUS_LABEL[status]} · por ${req.user.name}`,
+      orderId: order.id,
+    });
+  }
+  res.json({ ok: true });
+}));
+
+// Consolidado para tostar y despachar: qué producir y cuánto, por fecha de entrega
+app.get('/api/logistics/consolidated', auth, requireRoles('admin', 'administrativo', 'tostaduria'), wrap(async (req, res) => {
+  const { today } = lima();
+  const from = optDate(req.query.from);
+  const to = optDate(req.query.to);
+  if (from === 'bad' || to === 'bad') return res.status(400).json({ error: 'Las fechas deben tener formato AAAA-MM-DD' });
+  const start = from || today;
+  const end = to || addDays(start, 7);
+
+  const [orders, products] = await Promise.all([
+    listOrders({ from: start, to: end, excludeStatus: ['cancelado', 'entregado'] }),
+    listProducts(),
+  ]);
+
+  const byProductMap = new Map();
+  for (const o of orders) {
+    for (const it of o.items) {
+      const prod = products.find((p) => p.id === it.productId)
+        || products.find((p) => normName(p.name) === normName(it.product));
+      const key = prod ? `id:${prod.id}` : `nombre:${normName(it.product)}`;
+      if (!byProductMap.has(key)) {
+        byProductMap.set(key, {
+          product: prod?.name || it.product,
+          typeName: prod?.typeName || 'Sin tipo',
+          unit: prod?.unit || 'unidad',
+          qty: 0,
+          orderIds: new Set(),
+        });
+      }
+      const row = byProductMap.get(key);
+      row.qty += it.qty;
+      row.orderIds.add(o.id);
+    }
+  }
+  const byProduct = [...byProductMap.values()]
+    .map((r) => ({ product: r.product, typeName: r.typeName, unit: r.unit, qty: r.qty, orders: r.orderIds.size }))
+    .sort((a, b) => a.typeName.localeCompare(b.typeName) || a.product.localeCompare(b.product));
+
+  const byTypeMap = new Map();
+  for (const r of byProduct) byTypeMap.set(r.typeName, (byTypeMap.get(r.typeName) || 0) + r.qty);
+  const byType = [...byTypeMap.entries()].map(([typeName, qty]) => ({ typeName, qty }));
+
+  const days = new Map();
+  for (const o of orders) {
+    const date = o.deliveryDate || 'Sin fecha';
+    if (!days.has(date)) days.set(date, { date, orders: [], qty: 0 });
+    const d = days.get(date);
+    d.orders.push({ id: o.id, customer: o.customer, source: o.source, status: o.status, total: o.total, lines: o.items.length });
+    d.qty += o.items.reduce((n, i) => n + i.qty, 0);
+  }
+
+  res.json({
+    from: start,
+    to: end,
+    orderCount: orders.length,
+    byProduct,
+    byType,
+    byDay: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)),
+  });
+}));
+
+// ---------- Notificaciones ----------
+app.get('/api/notifications', auth, wrap(async (req, res) => {
+  const notifications = await listNotifications(req.user.role, req.user.id);
+  res.json({ notifications, unread: notifications.filter((n) => !n.read).length });
+}));
+
+app.post('/api/notifications/read', auth, wrap(async (req, res) => {
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.filter((x) => typeof x === 'string').slice(0, 200) : [];
+  await markNotificationsRead(ids, req.user.id);
+  res.json({ ok: true });
 }));
 
 // ---------- Errores ----------

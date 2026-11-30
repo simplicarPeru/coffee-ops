@@ -287,6 +287,7 @@
     });
 
     await load();
+    await loadSupply();
     setInterval(() => {
       if (document.visibilityState === 'visible' && busy.size === 0) load();
     }, 45000);
@@ -294,6 +295,58 @@
       if (document.visibilityState === 'visible') load();
     });
   }
+
+  // ---------- Pedir insumos ----------
+  const SUPPLY_LABEL = { pendiente: 'Pendiente', preparando: 'Preparando', en_ruta: 'En ruta', entregado: 'Entregado', cancelado: 'Cancelado' };
+  let catalog = [];
+
+  async function loadSupply() {
+    try {
+      const [cat, mine] = await Promise.all([
+        api('GET', '/api/catalog'),
+        api('GET', `/api/stores/${encodeURIComponent(store.id)}/supply-orders`),
+      ]);
+      catalog = cat.products.filter((p) => p.active);
+      $('#supply-products').innerHTML = catalog.map((p) => `
+        <div class="supply-line">
+          <span>${esc(p.name)} <span class="muted small">· ${esc(p.unit)}</span></span>
+          <input class="input" type="number" min="0" max="999" step="1" value="0" data-qty="${esc(p.id)}" aria-label="Cantidad de ${esc(p.name)}">
+        </div>`).join('') || '<p class="empty">No hay productos en el catálogo.</p>';
+      $('#supply-list').innerHTML = mine.orders.map((o) => `
+        <div class="row">
+          <span>${o.deliveryDate || 'Sin fecha'} · ${o.items.map((i) => `${i.qty} × ${esc(i.product)}`).join(', ')}</span>
+          <span class="pill ${o.status === 'entregado' ? 'complete' : o.status === 'cancelado' ? 'late' : 'pending'}">${SUPPLY_LABEL[o.status]}</span>
+        </div>`).join('') || '<p class="empty">Aún no has pedido insumos.</p>';
+    } catch (err) {
+      toast(`No se cargaron los insumos: ${err.message}`);
+    }
+  }
+
+  async function sendSupply() {
+    const items = [...document.querySelectorAll('[data-qty]')]
+      .map((input) => ({ productId: input.dataset.qty, qty: Number(input.value) }))
+      .filter((l) => l.qty > 0);
+    if (!items.length) return toast('Pon cantidad en al menos un producto');
+    const btn = $('#supply-send');
+    btn.disabled = true;
+    try {
+      await api('POST', `/api/stores/${encodeURIComponent(store.id)}/supply-orders`, {
+        items,
+        deliveryDate: $('#supply-date').value || null,
+        notes: $('#supply-notes').value,
+      });
+      toast('Pedido enviado a logística');
+      document.querySelectorAll('[data-qty]').forEach((i) => { i.value = 0; });
+      $('#supply-notes').value = '';
+      await loadSupply();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $('#supply-send')?.addEventListener('click', sendSupply);
 
   init();
 })();

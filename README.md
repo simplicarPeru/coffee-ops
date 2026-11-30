@@ -112,3 +112,21 @@ Visible para los roles **administrador**, **administrativo** y **comercial** (el
 - **Pedidos B2B:** cliente, dirección, ventana de entrega y productos. Se escriben como `2 x Café de especialidad 1kg @ 65`, y el total se calcula en el servidor. Estados: pendiente, preparando, en ruta, entregado, cancelado. La foto de entrega queda como prueba y aparece en el resumen si falta.
 
 Montos en soles (S/). Los cambios de etapa, estado y foto quedan registrados en `events`.
+
+## Logística y tostaduría (`/logistica`)
+
+Rol **tostaduria** (Tostaduría y logística). Ve todos los pedidos y es quien cambia su estado.
+
+- **Avisos:** un pedido B2B nuevo, un pedido de insumos de una tienda y los cambios de estado generan avisos. El rol de logística los ve en su pantalla; los cambios de estado hechos por logística también avisan a comercial.
+- **Pedidos:** lista de pedidos B2B y de insumos de tiendas, con filtros por origen y estado. Logística avanza el estado (pendiente → preparando → en ruta → entregado).
+- **Consolidado:** cuánto producir y despachar por producto, tipo y día de entrega en un rango de fechas. Las líneas que no coinciden con un producto del catálogo aparecen como "Sin tipo".
+
+## Pedidos de insumos desde tiendas
+
+Desde la vista de tienda (`/tienda`), el personal de la tienda pide insumos del catálogo con cantidad y fecha de entrega. Cada pedido aparece en logística y queda visible en "Mis pedidos de insumos".
+
+## Catálogo
+
+Tablas `product_types` (tipos: café en grano, café molido, accesorios, insumos de tienda) y `products` (nombre, SKU, tipo, unidad, precio). Al arrancar por primera vez se cargan datos de ejemplo: edítalos desde la API (`/api/catalog`) con los productos reales.
+
+Limitación: los pedidos B2B se escriben en texto. Si el nombre no coincide con el catálogo, el consolidado lo muestra como "Sin tipo". Para evitarlo, usa el nombre exacto del producto del catálogo.

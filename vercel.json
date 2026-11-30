@@ -1,11 +1,26 @@
 {
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/login", "destination": "/login.html" },
-    { "source": "/tienda", "destination": "/store.html" },
-    { "source": "/comercial", "destination": "/comercial.html" }
+    {
+      "source": "/login",
+      "destination": "/login.html"
+    },
+    {
+      "source": "/tienda",
+      "destination": "/store.html"
+    },
+    {
+      "source": "/comercial",
+      "destination": "/comercial.html"
+    },
+    {
+      "source": "/logistica",
+      "destination": "/logistica.html"
+    }
   ],
   "functions": {
-    "api/[...all].js": { "maxDuration": 15 }
+    "api/[...all].js": {
+      "maxDuration": 15
+    }
   }
 }
