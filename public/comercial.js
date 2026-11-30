@@ -3,6 +3,7 @@
   const { api, esc, toast, modal } = App;
 
   let STAGE_LABEL = {};
+  let STAGE_LIST = [];
   let CLOSED_IDS = [];
   let CUSTOM_FIELDS = [];
 
@@ -12,6 +13,7 @@
     STAGE_LABEL = Object.fromEntries(cfg.stages.map((st) => [st.id, st.label]));
     CLOSED_IDS = cfg.stages.filter((st) => st.kind !== 'open').map((st) => st.id);
     CUSTOM_FIELDS = cfg.fields;
+    STAGE_LIST = cfg.stages;
   }
 
   const customHeaders = () => CUSTOM_FIELDS.map((f) => `<th>${esc(f.label)}</th>`).join('');
@@ -117,6 +119,12 @@
   }
 
   function renderCrm() {
+    const isOpps = sub === 'opps';
+    $('#kanban').hidden = !isOpps;
+    $('#k-strip').hidden = !isOpps;
+    $('#crm-card').hidden = isOpps;
+    $('#kanban-search').hidden = !isOpps;
+    if (isOpps) return renderKanban();
     if (sub === 'opps') {
       const filter = $('#stage-filter').value;
       const list = opps.filter((o) => !filter || o.stage === filter);
@@ -158,6 +166,106 @@
             <td class="num"><button class="btn ghost small" data-edit-contact="${esc(c.id)}">Editar</button></td>
           </tr>`).join('')}</tbody>`;
     }
+  }
+
+  const kContact = (id) => contacts.find((c) => c.id === id)?.name || '';
+
+  function renderKanban() {
+    const today = App.todayISO();
+    const q = ($('#kanban-search').value || '').toLowerCase();
+    const closed = CLOSED_IDS;
+    const open = opps.filter((o) => !closed.includes(o.stage));
+    const weighted = open.reduce((n, o) => n + (o.estimatedValue * o.probability) / 100, 0);
+    const overdue = open.filter((o) => o.nextActionDate && o.nextActionDate < today).length;
+    const won = opps.filter((o) => STAGE_LIST.find((st) => st.id === o.stage)?.kind === 'won');
+
+    $('#k-strip').innerHTML = `
+      <div class="k-kpi"><div class="k-kpi-label">Pipeline abierto</div><div class="k-kpi-value">${money(open.reduce((n, o) => n + o.estimatedValue, 0))}</div><div class="k-kpi-sub">${open.length} oportunidades</div></div>
+      <div class="k-kpi"><div class="k-kpi-label">Ponderado</div><div class="k-kpi-value">${money(weighted)}</div><div class="k-kpi-sub">según probabilidad</div></div>
+      <div class="k-kpi"><div class="k-kpi-label">Seguimientos vencidos</div><div class="k-kpi-value">${overdue}</div><div class="k-kpi-sub">pendientes de hacer</div></div>
+      <div class="k-kpi"><div class="k-kpi-label">Ganadas</div><div class="k-kpi-value">${won.length}</div><div class="k-kpi-sub">${money(won.reduce((n, o) => n + o.estimatedValue, 0))}</div></div>`;
+
+    const card = (o) => {
+      const isOverdue = o.nextActionDate && o.nextActionDate < today && !closed.includes(o.stage);
+      const extras = CUSTOM_FIELDS.filter((f) => o.extra?.[f.key] !== undefined && o.extra?.[f.key] !== null && o.extra?.[f.key] !== '')
+        .map((f) => `<span class="chip">${esc(f.label)}: ${esc(o.extra[f.key])}</span>`).join('');
+      return `
+        <article class="k-card" draggable="true" data-opp="${esc(o.id)}">
+          <div class="k-top">
+            <strong>${esc(o.title)}</strong>
+            <button class="k-menu" data-edit-opp="${esc(o.id)}" aria-label="Editar">⋯</button>
+          </div>
+          <div class="k-desc">${esc(o.eventName || 'Sin evento')}${o.eventDate ? ` · ${fmtDay(o.eventDate)}` : ''}</div>
+          <div class="k-contact">${esc(kContact(o.contactId) || 'Sin contacto')}</div>
+          ${extras ? `<div class="k-extras">${extras}</div>` : ''}
+          <div class="k-foot">
+            <span class="k-date ${isOverdue ? 'overdue' : ''}">${o.nextActionDate ? fmtDay(o.nextActionDate) : 'Sin fecha'}</span>
+            <span class="k-value">${money(o.estimatedValue)}</span>
+            <span class="k-prob">${o.probability}%</span>
+          </div>
+        </article>`;
+    };
+
+    const cols = STAGE_LIST.map((st) => {
+      const all = opps.filter((o) => o.stage === st.id);
+      const list = all.filter((o) => !q || [o.title, o.eventName, kContact(o.contactId)].join(' ').toLowerCase().includes(q));
+      const total = all.reduce((n, o) => n + o.estimatedValue, 0);
+      return `
+        <div class="k-col">
+          <div class="k-head">
+            <span class="k-dot" style="background:${esc(st.color)}"></span>
+            <strong>${esc(st.label)}</strong>
+            <span class="k-count">${list.length}</span>
+            <span class="k-sum">${money(total)}</span>
+          </div>
+          <div class="k-list" data-drop="${esc(st.id)}">${list.map(card).join('')}</div>
+        </div>`;
+    }).join('');
+    $('#kanban').innerHTML = `<div class="k-board">${cols}</div>`;
+  }
+
+  function bindKanban() {
+    const board = $('#kanban');
+    board.addEventListener('dragstart', (e) => {
+      const c = e.target.closest('[data-opp]');
+      if (!c) return;
+      e.dataTransfer.setData('text/plain', c.dataset.opp);
+      e.dataTransfer.effectAllowed = 'move';
+      c.classList.add('dragging');
+    });
+    board.addEventListener('dragend', (e) => {
+      e.target.closest?.('[data-opp]')?.classList.remove('dragging');
+    });
+    board.addEventListener('dragover', (e) => {
+      const l = e.target.closest('[data-drop]');
+      if (!l) return;
+      e.preventDefault();
+      l.classList.add('over');
+    });
+    board.addEventListener('dragleave', (e) => {
+      e.target.closest?.('[data-drop]')?.classList.remove('over');
+    });
+    board.addEventListener('drop', async (e) => {
+      const l = e.target.closest('[data-drop]');
+      if (!l) return;
+      e.preventDefault();
+      l.classList.remove('over');
+      const id = e.dataTransfer.getData('text/plain');
+      const o = opps.find((x) => x.id === id);
+      if (!o || o.stage === l.dataset.drop) return;
+      try {
+        await api('PATCH', `/api/comercial/opportunities/${encodeURIComponent(id)}`, { stage: l.dataset.drop });
+        toast(`Movida a ${STAGE_LABEL[l.dataset.drop]}`);
+        loadCrm();
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+    board.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-edit-opp]');
+      if (b) oppModal(opps.find((x) => x.id === b.dataset.editOpp));
+    });
+    $('#kanban-search').addEventListener('input', renderKanban);
   }
 
   function contactOptions(selected) {
@@ -341,6 +449,7 @@
       $('#contact-search').hidden = sub !== 'contacts';
     }));
     $('#stage-filter').addEventListener('change', renderCrm);
+    bindKanban();
     $('#contact-search').addEventListener('input', renderCrm);
     $('#new-crm').addEventListener('click', () => (sub === 'opps' ? oppModal(null) : contactModal(null)));
     $('#new-order').addEventListener('click', () => orderModal(null));

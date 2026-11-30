@@ -67,10 +67,13 @@
           <div class="controls">
             <select class="select" id="stage-filter" aria-label="Filtrar por etapa" hidden></select>
             <input class="input" id="contact-search" placeholder="Buscar contacto" hidden>
+            <input class="input" id="kanban-search" placeholder="Buscar oportunidad" hidden>
             <button class="btn" id="new-crm">Nuevo</button>
           </div>
         </div>
-        <div class="card"><div class="table-wrap"><table class="data" id="crm-table"></table></div></div>
+        <section class="k-strip" id="k-strip"></section>
+        <div id="kanban"></div>
+        <div class="card" id="crm-card"><div class="table-wrap"><table class="data" id="crm-table"></table></div></div>
       </section>
 
       <!-- Pedidos B2B -->
