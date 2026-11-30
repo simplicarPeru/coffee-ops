@@ -570,3 +570,9 @@ body.nav-hidden .main { padding-left: 64px; }
 /* Mi tienda: pestañas con texto visible en la pestaña activa */
 #tabs.tabs .tab { color: var(--text); font-size: 13px; line-height: 1.2; }
 #tabs.tabs .tab.active { background: #1b1b1d; color: #fff; }
+
+/* Horarios y capacidad: estado por día */
+.sched-status { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.sched-status.corto { background: #fde2e7; color: #b3263f; }
+.sched-status.ok { background: #e6f7d6; color: #2f6b12; }
+.sched-status.sobra { background: #e7e4fb; color: #4b3fa8; }

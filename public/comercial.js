@@ -39,7 +39,7 @@
   function show(name) {
     tab = name;
     document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-    for (const t of ['resumen', 'crm', 'pedidos']) $(`#tab-${t}`).hidden = t !== name;
+    for (const t of ['resumen', 'crm', 'pedidos', 'capacidad']) $(`#tab-${t}`).hidden = t !== name;
     $('#stage-filter').hidden = !(name === 'crm' && sub === 'opps');
     $('#contact-search').hidden = !(name === 'crm' && sub === 'contacts');
     $('#new-crm').hidden = name !== 'crm';
@@ -47,7 +47,7 @@
     const url = new URL(location.href);
     url.searchParams.set('tab', name);
     history.replaceState(null, '', url);
-    ({ resumen: loadSummary, crm: loadCrm, pedidos: loadOrders })[name]();
+    ({ resumen: loadSummary, crm: loadCrm, pedidos: loadOrders, capacidad: loadCapacity })[name]();
   }
 
   // ---------- Resumen ----------
@@ -469,6 +469,38 @@
     }
   }
 
+  // ---------- Capacidad ----------
+  let capWeek = null;
+  const CAP_DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const CAP_STATUS = { corto: 'Corto', ok: 'Ok', sobra: 'Sobra' };
+
+  async function loadCapacity(weekParam) {
+    try {
+      const d = await api('GET', `/api/capacidad${weekParam ? `?week=${encodeURIComponent(weekParam)}` : ''}`);
+      setError('');
+      capWeek = d.weekStart;
+      const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      $('#cap-label').textContent = `${fmt(d.days[0])} – ${fmt(d.days[6])}`;
+      $('#subtitle').textContent = `${d.stores.filter((s) => s.days.some((x) => x.status === 'corto')).length} tiendas con días cortos`;
+      $('#cap-table').innerHTML = `
+        <thead><tr><th>Tienda</th><th class="num">Mín.</th>${d.days.map((day, i) => `<th class="num">${CAP_DAYS[i]}<div class="small muted">${fmt(day)}</div></th>`).join('')}</tr></thead>
+        <tbody>${d.stores.map((s) => `
+          <tr>
+            <td><strong>${esc(s.name)}</strong></td>
+            <td class="num">${s.minStaff}</td>
+            ${s.days.map((x) => `<td class="num"><span class="sched-status ${x.status}">${x.people} · ${CAP_STATUS[x.status]}</span></td>`).join('')}
+          </tr>`).join('')}</tbody>`;
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function shiftCapWeek(dir) {
+    const d = new Date(`${capWeek}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 7 * dir);
+    loadCapacity(d.toISOString().slice(0, 10));
+  }
+
   // ---------- Arranque ----------
   async function init() {
     const tabParam = new URL(location.href).searchParams.get('tab') || 'resumen';
@@ -502,6 +534,8 @@
     $('#contact-search').addEventListener('input', renderCrm);
     $('#new-crm').addEventListener('click', () => (sub === 'opps' ? oppModal(null) : contactModal(null)));
     $('#new-order').addEventListener('click', () => orderModal(null));
+    $('#cap-prev').addEventListener('click', () => shiftCapWeek(-1));
+    $('#cap-next').addEventListener('click', () => shiftCapWeek(1));
 
     $('#crm-table').addEventListener('click', (e) => {
       const eo = e.target.closest('[data-edit-opp]');
@@ -546,7 +580,7 @@
     window.addEventListener('resize', syncKNav);
 
     const initial = new URL(location.href).searchParams.get('tab');
-    show(['resumen', 'crm', 'pedidos'].includes(initial) ? initial : 'resumen');
+    show(['resumen', 'crm', 'pedidos', 'capacidad'].includes(initial) ? initial : 'resumen');
   }
 
   init().catch((err) => {

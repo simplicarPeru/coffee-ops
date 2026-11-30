@@ -27,6 +27,7 @@
         <button data-tab="resumen" class="active">Resumen</button>
         <button data-tab="crm">CRM</button>
         <button data-tab="pedidos">Pedidos B2B</button>
+        <button data-tab="capacidad">Capacidad</button>
       </nav>
 
       <!-- Resumen -->
@@ -81,6 +82,20 @@
       </section>
 
       <!-- Pedidos B2B -->
+      <!-- Capacidad de tiendas (solo lectura) -->
+      <section id="tab-capacidad" hidden>
+        <div class="toolbar">
+          <h2>Capacidad por tienda</h2>
+          <div class="controls">
+            <button class="btn ghost small" id="cap-prev" aria-label="Semana anterior">‹</button>
+            <span class="small" id="cap-label"></span>
+            <button class="btn ghost small" id="cap-next" aria-label="Semana siguiente">›</button>
+          </div>
+        </div>
+        <div class="card"><div class="table-wrap"><table class="data" id="cap-table"></table></div></div>
+        <p class="small muted" style="margin-top:10px"><strong>Corto</strong>: menos personas que el mínimo de la tienda. <strong>Sobra</strong>: más personas que el mínimo, candidatas a prestar personal a un evento.</p>
+      </section>
+
       <section id="tab-pedidos" hidden>
         <div class="toolbar">
           <h2>Pedidos B2B</h2>

@@ -267,3 +267,21 @@ create table if not exists platform_settings (
 alter table crm_stages enable row level security;
 alter table crm_fields enable row level security;
 alter table platform_settings enable row level security;
+
+-- Mi tienda · horarios semanales (una fila por persona y día; sin fila = libre)
+alter table stores add column if not exists min_staff integer not null default 2;
+
+create table if not exists schedules (
+  id text primary key,
+  store_id text not null references stores(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  day date not null,
+  start_time text not null,              -- 'HH:MM' (hora de Lima)
+  end_time text not null,
+  created_by text,
+  updated_at timestamptz not null default now(),
+  unique (store_id, user_id, day)
+);
+create index if not exists schedules_store_day on schedules (store_id, day);
+
+alter table schedules enable row level security;

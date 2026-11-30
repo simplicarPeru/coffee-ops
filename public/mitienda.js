@@ -35,6 +35,7 @@
     if (name === 'pedidos') loadSupply();
     if (name === 'apertura') renderApertura();
     if (name === 'personal') renderStaff();
+    if (name === 'horarios') loadSchedule();
   }
 
   // ---------- Pedidos al almacén ----------
@@ -162,6 +163,81 @@
     }
   }
 
+  // ---------- Horarios ----------
+  const DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const STATUS_TEXT = { corto: 'Corto', ok: 'Ok', sobra: 'Sobra' };
+  let week = null;
+  let sched = null;
+
+  async function loadSchedule(weekParam) {
+    try {
+      sched = await api('GET', `/api/mi-tienda/horarios${weekParam ? `?week=${encodeURIComponent(weekParam)}` : ''}`);
+      week = sched.weekStart;
+      renderSchedule();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function shiftWeek(dir) {
+    const d = new Date(`${week}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 7 * dir);
+    loadSchedule(d.toISOString().slice(0, 10));
+  }
+
+  function renderSchedule() {
+    const days = sched.days;
+    const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    $('#week-label').textContent = `${fmt(days[0])} – ${fmt(days[6])}`;
+    $('#min-staff').value = sched.minStaff;
+    $('#min-staff').disabled = !sched.canManage;
+    $('#min-save').hidden = !sched.canManage;
+
+    const head = `<thead><tr><th>Persona</th>${days.map((d, i) => `<th>${DAY_NAMES[i]}<div class="small muted">${fmt(d)}</div></th>`).join('')}</tr></thead>`;
+    const rows = sched.staff.map((p) => `
+      <tr>
+        <td><strong>${esc(p.name)}</strong><div class="small muted">${p.role === 'leader' ? 'Líder' : 'Barista'}</div></td>
+        ${days.map((d) => {
+          const e = sched.entries.find((x) => x.userId === p.id && x.day === d);
+          const label = e ? `${e.start}–${e.end}` : '—';
+          return `<td><button class="sched-cell ${e ? 'set' : ''}" data-sched-user="${esc(p.id)}" data-sched-day="${d}" ${sched.canManage ? '' : 'disabled'}>${label}</button></td>`;
+        }).join('')}
+      </tr>`).join('');
+    const foot = `
+      <tr><td><strong>Personal</strong></td>
+        ${sched.summary.map((s) => `<td><span class="sched-status ${s.status}">${s.people} · ${STATUS_TEXT[s.status]}</span></td>`).join('')}
+      </tr>`;
+    $('#sched-table').innerHTML = `${head}<tbody>${rows || '<tr><td colspan="8" class="empty">No hay personal asignado.</td></tr>'}${foot}</tbody>`;
+  }
+
+  function editShift(userId, day) {
+    const person = sched.staff.find((p) => p.id === userId);
+    const e = sched.entries.find((x) => x.userId === userId && x.day === day);
+    modal(`${person?.name || ''} · ${day}`, `
+      <label class="field"><span>Entrada</span><input class="input" type="time" name="start" required value="${esc(e?.start || '09:00')}"></label>
+      <label class="field"><span>Salida</span><input class="input" type="time" name="end" required value="${esc(e?.end || '17:00')}"></label>
+      <label class="field"><span><input type="checkbox" name="libre"> Libre ese día</span></label>`, async (fd) => {
+      if (fd.get('libre')) {
+        await api('PUT', '/api/mi-tienda/horarios', { day, userId, clear: true });
+      } else {
+        await api('PUT', '/api/mi-tienda/horarios', { day, userId, start: fd.get('start'), end: fd.get('end') });
+      }
+      toast('Horario guardado');
+      await loadSchedule(week);
+    }, 'Guardar');
+  }
+
+  async function saveMinStaff() {
+    const n = Number($('#min-staff').value);
+    try {
+      await api('PATCH', '/api/mi-tienda/minimo', { minStaff: n });
+      toast('Mínimo actualizado');
+      await loadSchedule(week);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
   // ---------- Carga ----------
   async function load() {
     data = await api('GET', '/api/mi-tienda');
@@ -191,6 +267,13 @@
       if (b) showTab(b.dataset.tab);
     });
     $('#supply-send').addEventListener('click', sendSupply);
+    $('#week-prev').addEventListener('click', () => shiftWeek(-1));
+    $('#week-next').addEventListener('click', () => shiftWeek(1));
+    $('#min-save').addEventListener('click', saveMinStaff);
+    $('#sched-table').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-sched-user]');
+      if (c && sched.canManage) editShift(c.dataset.schedUser, c.dataset.schedDay);
+    });
     $('#new-staff').addEventListener('click', newStaff);
     $('#staff-list').addEventListener('click', (e) => {
       const ed = e.target.closest('[data-edit-staff]');

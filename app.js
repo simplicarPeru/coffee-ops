@@ -23,6 +23,9 @@ import {
 import { seedDemo, clearDemo } from './lib/demo.js';
 import { timing } from './lib/db.js';
 import {
+  listWeekEntries, upsertEntry, deleteEntry, capacityRange, getMinStaff, setMinStaff,
+} from './lib/schedule.js';
+import {
   listTypes, insertType, listProducts, insertProduct, updateProduct,
   listOrders, getOrder, insertOrder, updateOrder,
   insertNotification, listNotifications, markNotificationsRead,
@@ -1457,6 +1460,106 @@ app.patch('/api/mi-tienda/personal/:id', auth, leaderOnly, myStore, wrap(async (
   }
   await updateUser(target.id, patch);
   res.json({ ok: true });
+}));
+
+// ---------- Horarios y capacidad ----------
+// Lunes de la semana que contiene la fecha dada (zona Lima: se trabaja con fechas YYYY-MM-DD)
+function mondayOf(dateStr) {
+  const d = new Date(`${dateStr}T12:00:00Z`);
+  const shift = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - shift);
+  return d.toISOString().slice(0, 10);
+}
+
+function weekDays(monday) {
+  const d = new Date(`${monday}T12:00:00Z`);
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(d);
+    x.setUTCDate(d.getUTCDate() + i);
+    return x.toISOString().slice(0, 10);
+  });
+}
+
+// Compara el personal programado con el mínimo de la tienda
+const capacityStatus = (people, minStaff) => (people < minStaff ? 'corto' : people > minStaff ? 'sobra' : 'ok');
+
+function validWeekParam(raw) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(raw || '')) ? String(raw) : lima().today;
+  return mondayOf(d);
+}
+
+app.get('/api/mi-tienda/horarios', auth, staffOnly, myStore, wrap(async (req, res) => {
+  const store = req.store;
+  const monday = validWeekParam(req.query.week);
+  const days = weekDays(monday);
+  const staff = (await listUsersByIds([store.leaderId, ...store.baristaIds].filter(Boolean)))
+    .filter((u) => u.active)
+    .map((u) => ({ id: u.id, name: u.name, role: store.leaderId === u.id ? 'leader' : 'barista' }));
+  const entries = await listWeekEntries(store.id, days[0], days[6]);
+  const minStaff = await getMinStaff(store.id);
+  const summary = days.map((day) => {
+    const people = entries.filter((e) => e.day === day).length;
+    return { day, people, status: capacityStatus(people, minStaff) };
+  });
+  res.json({
+    store: { id: store.id, name: store.name },
+    canManage: req.user.role === 'leader',
+    weekStart: monday,
+    days,
+    staff,
+    entries,
+    minStaff,
+    summary,
+  });
+}));
+
+app.put('/api/mi-tienda/horarios', auth, leaderOnly, myStore, wrap(async (req, res) => {
+  const store = req.store;
+  const b = req.body;
+  const day = String(b.day || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return res.status(400).json({ error: 'Día no válido' });
+  if (!store.leaderId || ![store.leaderId, ...store.baristaIds].includes(b.userId)) {
+    return res.status(400).json({ error: 'Esa persona no es parte de tu tienda' });
+  }
+  if (b.clear) {
+    await deleteEntry(store.id, b.userId, day);
+    return res.json({ ok: true });
+  }
+  const start = String(b.start || '');
+  const end = String(b.end || '');
+  if (!TIME_RE.test(start) || !TIME_RE.test(end)) return res.status(400).json({ error: 'Las horas deben tener formato HH:MM' });
+  if (start >= end) return res.status(400).json({ error: 'La hora de salida debe ser posterior a la de entrada' });
+  await upsertEntry({ id: uid(), storeId: store.id, userId: b.userId, day, start, end, createdBy: req.user.id });
+  res.json({ ok: true });
+}));
+
+app.patch('/api/mi-tienda/minimo', auth, leaderOnly, myStore, wrap(async (req, res) => {
+  const n = Number(req.body.minStaff);
+  if (!Number.isInteger(n) || n < 0 || n > 20) return res.status(400).json({ error: 'El mínimo debe ser un número entre 0 y 20' });
+  await setMinStaff(req.store.id, n);
+  res.json({ ok: true, minStaff: n });
+}));
+
+// Capacidad de todas las tiendas para quien gestiona eventos (solo lectura)
+app.get('/api/capacidad', auth, COMERCIAL, wrap(async (req, res) => {
+  const monday = validWeekParam(req.query.week);
+  const days = weekDays(monday);
+  const rows = await capacityRange(days[0], days[6]);
+  const byStore = new Map();
+  for (const r of rows) {
+    if (!byStore.has(r.store_id)) byStore.set(r.store_id, { id: r.store_id, name: r.name, minStaff: r.min_staff, byDay: new Map() });
+    if (r.day) byStore.get(r.store_id).byDay.set(String(r.day), { people: r.people, hours: Math.round(r.hours * 10) / 10 });
+  }
+  const stores = [...byStore.values()].map((s) => ({
+    id: s.id,
+    name: s.name,
+    minStaff: s.minStaff,
+    days: days.map((date) => {
+      const d = s.byDay.get(date) || { people: 0, hours: 0 };
+      return { date, people: d.people, hours: d.hours, status: capacityStatus(d.people, s.minStaff) };
+    }),
+  }));
+  res.json({ weekStart: monday, days, stores });
 }));
 
 // ---------- Logística y tostaduría ----------
