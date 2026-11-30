@@ -27,7 +27,7 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'No se pudo entrar');
       App.setToken(data.token);
-      location.replace(data.user.role === 'leader' || data.user.role === 'barista' ? '/tienda' : data.user.role === 'tostaduria' ? '/logistica' : data.user.role === 'comercial' ? '/comercial' : '/');
+      location.replace(data.user.role === 'leader' || data.user.role === 'barista' ? '/tienda' : data.user.role === 'tostaduria' ? '/avisos' : data.user.role === 'comercial' ? '/comercial' : '/operaciones');
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;

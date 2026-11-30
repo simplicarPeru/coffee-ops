@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Tienda · Operación de tiendas</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&display=swap">
+  <link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <div class="main">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">☕</div>
+        <div>
+          <h1 id="store-title">Tienda</h1>
+          <p id="store-sub">Cargando…</p>
+        </div>
+      </div>
+      <div class="controls">
+        <a class="btn ghost small" id="back" href="/operaciones">← Tiendas</a>
+        <input class="input" type="date" id="date" aria-label="Fecha">
+        <button class="btn ghost small" id="today">Hoy</button>
+        <span class="who" id="who"></span>
+        <button class="btn ghost small" id="logout">Salir</button>
+      </div>
+    </header>
+
+    <div id="error" class="error-banner" hidden></div>
+
+    <div class="detail-grid">
+      <div class="detail-main">
+        <section class="card status-card" id="status-card"></section>
+
+        <div id="moments"></div>
+      </div>
+
+      <aside class="detail-side">
+        <section class="card row-card" id="presence-card"></section>
+        <section class="card row-card" id="supply-card">
+          <header><h3>Pedidos de insumos</h3></header>
+          <div id="supply-list"></div>
+        </section>
+        <section class="card row-card" id="timeline-card">
+          <header><h3>Línea de tiempo del día</h3></header>
+          <div class="timeline" id="timeline"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+  <script src="/shell.js"></script>
+  <script src="/store-detail.js"></script>
+</body>
+</html>

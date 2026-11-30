@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Configuración · Operación de tiendas</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&display=swap">
+  <link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <div class="page-head">
+        <div>
+          <h1 id="page-title">Configuración</h1>
+          <p id="page-sub">Usuarios, tiendas, CRM y ajustes de la plataforma</p>
+        </div>
+      </div>
+      <div id="error" class="error-banner" hidden></div>
+
+      <nav class="tabs-line" id="tabs" aria-label="Secciones de configuración">
+        <button data-tab="usuarios">Usuarios</button>
+        <button data-tab="tiendas">Tiendas</button>
+        <button data-tab="crm">CRM</button>
+        <button data-tab="catalogo">Catálogo</button>
+        <button data-tab="plataforma">Plataforma</button>
+      </nav>
+
+      <section id="tab-usuarios" hidden>
+        <div class="toolbar"><h2>Usuarios</h2><button class="btn" id="new-user">Nuevo usuario</button></div>
+        <div class="card"><div class="table-wrap"><table class="data" id="users-table"></table></div></div>
+      </section>
+
+      <section id="tab-tiendas" hidden>
+        <div class="toolbar"><h2>Tiendas</h2><button class="btn" id="new-store">Nueva tienda</button></div>
+        <div class="stack" id="store-list"></div>
+      </section>
+
+      <section id="tab-crm" hidden>
+        <div class="toolbar"><h2>Etapas del embudo</h2><button class="btn" id="new-stage">Nueva etapa</button></div>
+        <div class="card"><div class="table-wrap"><table class="data" id="stages-table"></table></div></div>
+
+        <div class="toolbar" style="margin-top:26px"><h2>Campos personalizados</h2><button class="btn" id="new-field">Nuevo campo</button></div>
+        <p class="hint" style="margin:-8px 0 12px">Aparecen como columnas en el CRM y como campos al crear o editar una oportunidad.</p>
+        <div class="card"><div class="table-wrap"><table class="data" id="fields-table"></table></div></div>
+      </section>
+
+      <section id="tab-catalogo" hidden>
+        <div class="toolbar">
+          <h2>Productos</h2>
+          <div class="controls">
+            <button class="btn ghost" id="new-type">Nuevo tipo</button>
+            <button class="btn" id="new-product">Nuevo producto</button>
+          </div>
+        </div>
+        <div class="card"><div class="table-wrap"><table class="data" id="products-table"></table></div></div>
+        <p class="hint" style="margin-top:12px">Los productos alimentan los pedidos de insumos de las tiendas y el consolidado de tostaduría.</p>
+      </section>
+
+      <section id="tab-plataforma" hidden>
+        <div class="toolbar"><h2>Valores por defecto</h2></div>
+        <div class="card" style="padding:20px;max-width:560px">
+          <form id="platform-form" class="stack" novalidate>
+            <label class="field"><span>Hora de apertura por defecto para tiendas nuevas</span>
+              <input class="input" type="time" name="default_open_by" required>
+            </label>
+            <label class="field"><span>Radio de ubicación por defecto (metros)</span>
+              <input class="input" type="number" name="default_radius" min="30" max="1000" required>
+            </label>
+            <div><button class="btn" type="submit">Guardar cambios</button></div>
+          </form>
+        </div>
+        <p class="hint" style="margin-top:12px">Se usan al crear una tienda nueva. Cada tienda puede tener su propia hora y radio.</p>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+  <script src="/shell.js"></script>
+  <script src="/configuracion.js"></script>
+</body>
+</html>

@@ -2,7 +2,20 @@
   const $ = (sel) => document.querySelector(sel);
   const { api, esc, toast, modal } = App;
 
-  const STAGE_LABEL = { lead: 'Lead', contactado: 'Contactado', propuesta: 'Propuesta', negociacion: 'Negociación', ganado: 'Ganado', perdido: 'Perdido' };
+  let STAGE_LABEL = {};
+  let CLOSED_IDS = [];
+  let CUSTOM_FIELDS = [];
+
+  // Etapas y campos vienen de la configuración de la plataforma
+  async function loadCrmConfig() {
+    const cfg = await api('GET', '/api/config/crm');
+    STAGE_LABEL = Object.fromEntries(cfg.stages.map((st) => [st.id, st.label]));
+    CLOSED_IDS = cfg.stages.filter((st) => st.kind !== 'open').map((st) => st.id);
+    CUSTOM_FIELDS = cfg.fields;
+  }
+
+  const customHeaders = () => CUSTOM_FIELDS.map((f) => `<th>${esc(f.label)}</th>`).join('');
+  const customCells = (o) => CUSTOM_FIELDS.map((f) => `<td>${esc(o.extra?.[f.key] ?? '—')}</td>`).join('');
   const STATUS_LABEL = { pendiente: 'Pendiente', preparando: 'Preparando', en_ruta: 'En ruta', entregado: 'Entregado', cancelado: 'Cancelado' };
   const NEXT_STATUS = { pendiente: 'preparando', preparando: 'en_ruta', en_ruta: 'entregado' };
   const money = (n) => `S/ ${Number(n || 0).toLocaleString('es-PE', { maximumFractionDigits: 2 })}`;
@@ -109,9 +122,9 @@
       const list = opps.filter((o) => !filter || o.stage === filter);
       const contactName = (id) => contacts.find((c) => c.id === id)?.name || '—';
       $('#crm-table').innerHTML = `
-        <thead><tr><th>Oportunidad</th><th>Contacto</th><th>Evento</th><th>Etapa</th><th class="num">Valor</th><th class="num">Prob.</th><th>Próxima acción</th><th></th></tr></thead>
+        <thead><tr><th>Oportunidad</th><th>Contacto</th><th>Evento</th><th>Etapa</th><th class="num">Valor</th><th class="num">Prob.</th><th>Próxima acción</th>${customHeaders()}<th></th></tr></thead>
         <tbody>${list.map((o) => {
-          const overdue = o.nextActionDate && o.nextActionDate < today && !['ganado', 'perdido'].includes(o.stage);
+          const overdue = o.nextActionDate && o.nextActionDate < today && !CLOSED_IDS.includes(o.stage);
           return `
           <tr>
             <td><strong>${esc(o.title)}</strong></td>
@@ -125,6 +138,7 @@
             <td class="num">${money(o.estimatedValue)}</td>
             <td class="num">${o.probability}%</td>
             <td class="${overdue ? 'overdue' : ''}">${esc(o.nextAction || '—')} <span class="small">${fmtDay(o.nextActionDate)}</span></td>
+            ${customCells(o)}
             <td class="num"><button class="btn ghost small" data-edit-opp="${esc(o.id)}">Editar</button></td>
           </tr>`;
         }).join('')}</tbody>`;
@@ -175,6 +189,16 @@
     }, c ? 'Guardar' : 'Crear contacto');
   }
 
+  function customInput(f, value) {
+    const v = value ?? '';
+    const name = `x_${f.key}`;
+    if (f.type === 'select') {
+      return `<label class="field"><span>${esc(f.label)}</span><select class="select" name="${name}"><option value="">—</option>${f.options.map((op) => `<option value="${esc(op)}" ${v === op ? 'selected' : ''}>${esc(op)}</option>`).join('')}</select></label>`;
+    }
+    const type = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text';
+    return `<label class="field"><span>${esc(f.label)}</span><input class="input" type="${type}" name="${name}" value="${esc(v)}"></label>`;
+  }
+
   function oppModal(o) {
     const body = `
       <label class="field"><span>Título</span><input class="input" name="title" required maxlength="120" value="${esc(o?.title || '')}" placeholder="Ej.: Café para la feria de Barranco"></label>
@@ -193,9 +217,11 @@
         <label class="field"><span>Próxima acción</span><input class="input" name="nextAction" maxlength="200" value="${esc(o?.nextAction || '')}"></label>
         <label class="field"><span>Fecha de la acción</span><input class="input" type="date" name="nextActionDate" value="${esc(o?.nextActionDate || '')}"></label>
       </div>
-      <label class="field"><span>Notas</span><textarea class="input" name="notes" rows="2" maxlength="2000">${esc(o?.notes || '')}</textarea></label>`;
+      <label class="field"><span>Notas</span><textarea class="input" name="notes" rows="2" maxlength="2000">${esc(o?.notes || '')}</textarea></label>
+      ${CUSTOM_FIELDS.map((f) => customInput(f, o?.extra?.[f.key])).join('')}`;
     modal(o ? 'Editar oportunidad' : 'Nueva oportunidad', body, async (fd) => {
       const payload = Object.fromEntries(fd.entries());
+      payload.extra = Object.fromEntries(CUSTOM_FIELDS.map((f) => [f.key, fd.get('x_' + f.key) ?? '']));
       if (!payload.contactId) payload.contactId = null;
       if (o) await api('PATCH', `/api/comercial/opportunities/${encodeURIComponent(o.id)}`, payload);
       else await api('POST', '/api/comercial/opportunities', payload);
@@ -298,15 +324,11 @@
 
   // ---------- Arranque ----------
   async function init() {
-    if (!App.token()) return (location.href = '/login');
-    try {
-      me = (await api('GET', '/api/me')).user;
-    } catch {
-      return;
-    }
-    if (!['admin', 'administrativo', 'comercial'].includes(me.role)) return (location.href = '/tienda');
-    $('#who').textContent = `${me.name}`;
-    if (me.role !== 'comercial') $('#back-panel').hidden = false;
+    const tabParam = new URL(location.href).searchParams.get('tab') || 'resumen';
+    me = await Shell.mount('comercial-' + tabParam);
+    if (!me) return;
+    if (!['admin', 'administrativo', 'comercial'].includes(me.role)) return (location.href = Shell.HOME[me.role] || '/tienda');
+    await loadCrmConfig();
 
     $('#nav').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
@@ -322,7 +344,6 @@
     $('#contact-search').addEventListener('input', renderCrm);
     $('#new-crm').addEventListener('click', () => (sub === 'opps' ? oppModal(null) : contactModal(null)));
     $('#new-order').addEventListener('click', () => orderModal(null));
-    $('#logout').addEventListener('click', App.signOut);
 
     $('#crm-table').addEventListener('click', (e) => {
       const eo = e.target.closest('[data-edit-opp]');

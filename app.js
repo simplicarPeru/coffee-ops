@@ -16,6 +16,9 @@ import {
   listOpportunities, insertOpportunity, updateOpportunity, getOpportunity,
 } from './lib/comercial.js';
 import {
+  listStages, insertStage, updateStage, listFields, insertField, updateField, getSettings, setSetting,
+} from './lib/settings.js';
+import {
   listTypes, insertType, listProducts, insertProduct, updateProduct,
   listOrders, getOrder, insertOrder, updateOrder,
   insertNotification, listNotifications, markNotificationsRead,
@@ -459,7 +462,11 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
 app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
 app.get('/tienda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store.html')));
 app.get('/comercial', (req, res) => res.sendFile(path.join(__dirname, 'public', 'comercial.html')));
-app.get('/logistica', (req, res) => res.sendFile(path.join(__dirname, 'public', 'logistica.html')));
+app.get('/logistica', (req, res) => res.redirect(301, '/avisos'));
+app.get('/tiendas/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store-detail.html')));
+app.get('/operaciones', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/avisos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'avisos.html')));
+app.get('/configuracion', (req, res) => res.sendFile(path.join(__dirname, 'public', 'configuracion.html')));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 if (storageMode === 'local') app.use('/uploads', express.static(LOCAL_UPLOADS_DIR));
 
@@ -916,8 +923,6 @@ app.get('/api/stores/:id/events', auth, requireRoles('admin', 'administrativo'),
 
 // ---------- Comercial (CRM, pedidos B2B y resumen) ----------
 const COMERCIAL = requireRoles('admin', 'administrativo', 'comercial');
-const STAGES = ['lead', 'contactado', 'propuesta', 'negociacion', 'ganado', 'perdido'];
-const OPEN_STAGES = ['lead', 'contactado', 'propuesta', 'negociacion'];
 const ORDER_STATUSES = ['pendiente', 'preparando', 'en_ruta', 'entregado', 'cancelado'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ORDER_STATUS_LABEL = { pendiente: 'Pendiente', preparando: 'Preparando', en_ruta: 'En ruta', entregado: 'Entregado', cancelado: 'Cancelado' };
@@ -953,14 +958,17 @@ function parseOrderItems(raw) {
 app.get('/api/comercial/summary', auth, COMERCIAL, wrap(async (req, res) => {
   const { today } = lima();
   const month = today.slice(0, 7);
-  const [opps, orders, contacts] = await Promise.all([listOpportunities(), listOrders({ source: 'b2b' }), listContacts()]);
+  const [opps, orders, contacts, stageList] = await Promise.all([listOpportunities(), listOrders({ source: 'b2b' }), listContacts(), listStages()]);
+  const openIds = stageList.filter((st) => st.kind === 'open').map((st) => st.id);
+  const wonIds = stageList.filter((st) => st.kind === 'won').map((st) => st.id);
+  const lostIds = stageList.filter((st) => st.kind === 'lost').map((st) => st.id);
   const contactName = new Map(contacts.map((c) => [c.id, c.name]));
   const oppView = (o) => ({ id: o.id, title: o.title, contact: contactName.get(o.contactId) || '', stage: o.stage, nextAction: o.nextAction, nextActionDate: o.nextActionDate, estimatedValue: o.estimatedValue, probability: o.probability });
 
-  const open = opps.filter((o) => OPEN_STAGES.includes(o.stage));
+  const open = opps.filter((o) => openIds.includes(o.stage));
   const weighted = (list) => sum(list, (o) => (o.estimatedValue * o.probability) / 100);
   const closeThisMonth = open.filter((o) => o.expectedClose && o.expectedClose.startsWith(month));
-  const won = opps.filter((o) => o.stage === 'ganado' && o.updatedAt.slice(0, 7) === month);
+  const won = opps.filter((o) => wonIds.includes(o.stage) && o.updatedAt.slice(0, 7) === month);
 
   const openOrders = orders.filter((o) => !['entregado', 'cancelado'].includes(o.status));
   const delivered = orders.filter((o) => o.status === 'entregado' && (o.deliveredAt || '').slice(0, 7) === month);
@@ -975,11 +983,11 @@ app.get('/api/comercial/summary', auth, COMERCIAL, wrap(async (req, res) => {
       weightedValue: weighted(open),
       closeThisMonth: { count: closeThisMonth.length, value: sum(closeThisMonth, (o) => o.estimatedValue), weighted: weighted(closeThisMonth) },
       wonThisMonth: { count: won.length, value: sum(won, (o) => o.estimatedValue) },
-      lostCount: opps.filter((o) => o.stage === 'perdido').length,
+      lostCount: opps.filter((o) => lostIds.includes(o.stage)).length,
     },
-    byStage: STAGES.map((stage) => {
-      const list = opps.filter((o) => o.stage === stage);
-      return { stage, count: list.length, value: sum(list, (o) => o.estimatedValue) };
+    byStage: stageList.map((st) => {
+      const list = opps.filter((o) => o.stage === st.id);
+      return { stage: st.id, label: st.label, kind: st.kind, color: st.color, count: list.length, value: sum(list, (o) => o.estimatedValue) };
     }),
     crm: {
       contacts: contacts.length,
@@ -1048,11 +1056,11 @@ app.get('/api/comercial/opportunities', auth, COMERCIAL, wrap(async (req, res) =
   res.json({ opportunities: await listOpportunities() });
 }));
 
-function oppFields(b, existing = {}) {
+function oppFields(b, existing = {}, cfg = { stageIds: [], fields: [] }) {
   const title = b.title !== undefined ? cleanText(b.title, 120) : existing.title;
   if (!title || title.length < 2) return { error: 'El título de la oportunidad es obligatorio' };
   const stage = b.stage !== undefined ? b.stage : existing.stage || 'lead';
-  if (!STAGES.includes(stage)) return { error: 'Etapa no válida' };
+  if (!cfg.stageIds.includes(stage)) return { error: 'Etapa no válida' };
   const estimatedValue = b.estimatedValue !== undefined ? Number(b.estimatedValue) : existing.estimatedValue ?? 0;
   if (!Number.isFinite(estimatedValue) || estimatedValue < 0) return { error: 'El valor estimado no es válido' };
   const probability = b.probability !== undefined ? Number(b.probability) : existing.probability ?? 20;
@@ -1062,6 +1070,29 @@ function oppFields(b, existing = {}) {
     const value = b[k] !== undefined ? optDate(b[k]) : existing[k] ?? null;
     if (value === 'bad') return { error: 'Las fechas deben tener formato AAAA-MM-DD' };
     dates[k] = value;
+  }
+  const extraIn = b.extra && typeof b.extra === 'object' ? b.extra : {};
+  const extra = { ...(existing.extra || {}) };
+  for (const f of cfg.fields) {
+    if (!(f.key in extraIn)) continue;
+    const raw = extraIn[f.key];
+    if (raw === '' || raw === null || raw === undefined) {
+      delete extra[f.key];
+      continue;
+    }
+    if (f.type === 'number') {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return { error: `${f.label}: número no válido` };
+      extra[f.key] = n;
+    } else if (f.type === 'date') {
+      if (!DATE_RE.test(String(raw))) return { error: `${f.label}: fecha no válida` };
+      extra[f.key] = String(raw);
+    } else if (f.type === 'select') {
+      if (!f.options.includes(String(raw))) return { error: `${f.label}: opción no válida` };
+      extra[f.key] = String(raw);
+    } else {
+      extra[f.key] = cleanText(raw, 300);
+    }
   }
   return {
     data: {
@@ -1076,12 +1107,13 @@ function oppFields(b, existing = {}) {
       nextAction: b.nextAction !== undefined ? cleanText(b.nextAction, 200) : existing.nextAction || '',
       nextActionDate: dates.nextActionDate,
       notes: b.notes !== undefined ? cleanText(b.notes, 2000) : existing.notes || '',
+      extra,
     },
   };
 }
 
 app.post('/api/comercial/opportunities', auth, COMERCIAL, wrap(async (req, res) => {
-  const v = oppFields(req.body);
+  const v = oppFields(req.body, {}, await crmConfig());
   if (v.error) return res.status(400).json({ error: v.error });
   const opp = { id: uid(), ...v.data, ownerId: req.user.id };
   await insertOpportunity(opp);
@@ -1092,7 +1124,7 @@ app.post('/api/comercial/opportunities', auth, COMERCIAL, wrap(async (req, res) 
 app.patch('/api/comercial/opportunities/:id', auth, COMERCIAL, wrap(async (req, res) => {
   const current = await getOpportunity(req.params.id);
   if (!current) return res.status(404).json({ error: 'Oportunidad no encontrada' });
-  const v = oppFields(req.body, current);
+  const v = oppFields(req.body, current, await crmConfig());
   if (v.error) return res.status(400).json({ error: v.error });
   await updateOpportunity(current.id, v.data);
   const stageChanged = v.data.stage !== current.stage;
@@ -1318,7 +1350,7 @@ app.get('/api/stores/:id/supply-orders', auth, wrap(async (req, res) => {
   const store = ctx.stores.find((s) => s.id === req.params.id);
   if (!store) return res.status(404).json({ error: 'Tienda no encontrada' });
   const isStaff = membersOf(ctx, store).some((u) => u.id === req.user.id);
-  if (!isStaff && req.user.role !== 'admin') return res.status(403).json({ error: 'Esta tienda no es tuya' });
+  if (!isStaff && !['admin', 'administrativo'].includes(req.user.role)) return res.status(403).json({ error: 'Esta tienda no es tuya' });
   res.json(await attachPhotoUrls({ orders: await listOrders({ source: 'tienda', storeId: store.id }) }));
 }));
 
@@ -1431,6 +1463,116 @@ app.get('/api/notifications', auth, wrap(async (req, res) => {
 app.post('/api/notifications/read', auth, wrap(async (req, res) => {
   const ids = Array.isArray(req.body.ids) ? req.body.ids.filter((x) => typeof x === 'string').slice(0, 200) : [];
   await markNotificationsRead(ids, req.user.id);
+  res.json({ ok: true });
+}));
+
+// ---------- Configuración (etapas del CRM, campos personalizados y plataforma) ----------
+async function crmConfig() {
+  const [stages, fields] = await Promise.all([listStages(), listFields()]);
+  return { stageIds: stages.map((st) => st.id), fields };
+}
+
+const CONFIG_ADMIN = requireRoles('admin');
+const CRM_READ = requireRoles('admin', 'administrativo', 'comercial');
+const slugId = (label) => {
+  const base = cleanText(label, 40).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+  return `${base}-${uid().slice(0, 6)}`;
+};
+const KINDS = ['open', 'won', 'lost'];
+const FIELD_TYPES = ['text', 'number', 'date', 'select'];
+
+app.get('/api/config/crm', auth, CRM_READ, wrap(async (req, res) => {
+  res.json({ stages: await listStages(), fields: await listFields() });
+}));
+
+app.post('/api/config/crm/stages', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  const label = cleanText(req.body.label, 40);
+  if (label.length < 2) return res.status(400).json({ error: 'El nombre de la etapa es obligatorio' });
+  const kind = KINDS.includes(req.body.kind) ? req.body.kind : 'open';
+  const color = /^#[0-9a-f]{6}$/i.test(req.body.color || '') ? req.body.color : '#635bff';
+  const stages = await listStages();
+  const position = stages.length ? Math.max(...stages.map((st) => st.position)) + 1 : 1;
+  const id = slugId(label);
+  await insertStage({ id, label, position, kind, color });
+  res.status(201).json({ ok: true, id });
+}));
+
+app.patch('/api/config/crm/stages/:id', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  const patch = {};
+  if (req.body.label !== undefined) {
+    const label = cleanText(req.body.label, 40);
+    if (label.length < 2) return res.status(400).json({ error: 'El nombre de la etapa es obligatorio' });
+    patch.label = label;
+  }
+  if (req.body.kind !== undefined) {
+    if (!KINDS.includes(req.body.kind)) return res.status(400).json({ error: 'Tipo de etapa no válido' });
+    patch.kind = req.body.kind;
+  }
+  if (req.body.color !== undefined) {
+    if (!/^#[0-9a-f]{6}$/i.test(req.body.color)) return res.status(400).json({ error: 'Color no válido' });
+    patch.color = req.body.color;
+  }
+  if (req.body.position !== undefined) {
+    const position = Number(req.body.position);
+    if (!Number.isInteger(position) || position < 1) return res.status(400).json({ error: 'Posición no válida' });
+    patch.position = position;
+  }
+  await updateStage(req.params.id, patch);
+  res.json({ ok: true });
+}));
+
+app.post('/api/config/crm/fields', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  const label = cleanText(req.body.label, 40);
+  if (label.length < 2) return res.status(400).json({ error: 'El nombre del campo es obligatorio' });
+  const type = req.body.type;
+  if (!FIELD_TYPES.includes(type)) return res.status(400).json({ error: 'Tipo de campo no válido' });
+  const options = type === 'select'
+    ? (Array.isArray(req.body.options) ? req.body.options : String(req.body.options || '').split(','))
+      .map((o) => cleanText(o, 40)).filter(Boolean).slice(0, 20)
+    : [];
+  if (type === 'select' && !options.length) return res.status(400).json({ error: 'Un campo de lista necesita opciones' });
+  const fields = await listFields();
+  const position = fields.length ? Math.max(...fields.map((f) => f.position)) + 1 : 1;
+  const id = slugId(label);
+  const key = id.replace(/-/g, '_');
+  await insertField({ id, key, label, type, options, position });
+  res.status(201).json({ ok: true, id, key });
+}));
+
+app.patch('/api/config/crm/fields/:id', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  const patch = {};
+  if (req.body.label !== undefined) {
+    const label = cleanText(req.body.label, 40);
+    if (label.length < 2) return res.status(400).json({ error: 'El nombre del campo es obligatorio' });
+    patch.label = label;
+  }
+  if (req.body.options !== undefined) {
+    patch.options = (Array.isArray(req.body.options) ? req.body.options : String(req.body.options).split(','))
+      .map((o) => cleanText(o, 40)).filter(Boolean).slice(0, 20);
+  }
+  if (req.body.position !== undefined) {
+    const position = Number(req.body.position);
+    if (!Number.isInteger(position) || position < 1) return res.status(400).json({ error: 'Posición no válida' });
+    patch.position = position;
+  }
+  await updateField(req.params.id, patch);
+  res.json({ ok: true });
+}));
+
+app.get('/api/config/platform', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  res.json({ settings: await getSettings() });
+}));
+
+app.patch('/api/config/platform', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  if (req.body.default_open_by !== undefined) {
+    if (!TIME_RE.test(String(req.body.default_open_by))) return res.status(400).json({ error: 'La hora por defecto debe ser HH:MM' });
+    await setSetting('default_open_by', String(req.body.default_open_by));
+  }
+  if (req.body.default_radius !== undefined) {
+    const radius = Number(req.body.default_radius);
+    if (!Number.isFinite(radius) || radius < 30 || radius > 1000) return res.status(400).json({ error: 'El radio debe estar entre 30 y 1000 metros' });
+    await setSetting('default_radius', radius);
+  }
   res.json({ ok: true });
 }));
 

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Avisos de central · Operación de tiendas</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&display=swap">
+  <link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <div class="page-head">
+        <div>
+          <h1>Avisos de central</h1>
+          <p id="subtitle">Cargando…</p>
+        </div>
+        <div class="controls">
+          <button class="btn ghost small" id="read-all">Marcar avisos como leídos</button>
+        </div>
+      </div>
+      <div id="error" class="error-banner" hidden></div>
+
+      <nav class="tabs-line" id="tabs" aria-label="Secciones">
+        <button data-tab="avisos">Avisos <span class="badge" id="badge" hidden>0</span></button>
+        <button data-tab="solicitudes">Solicitudes</button>
+        <button data-tab="consolidado">Consolidado</button>
+      </nav>
+
+      <!-- Avisos -->
+      <section id="tab-avisos">
+        <div class="stack" id="notif-list"></div>
+      </section>
+
+      <!-- Solicitudes: embudo hasta que se suplen -->
+      <section id="tab-solicitudes" hidden>
+        <div class="controls" style="margin-bottom:14px">
+          <select class="select" id="source-filter" aria-label="Origen">
+            <option value="tienda">Insumos de tiendas</option>
+            <option value="b2b">Clientes B2B</option>
+          </select>
+        </div>
+
+        <div class="card funnel" id="funnel"></div>
+
+        <div class="card" style="margin-top:14px">
+          <div class="table-wrap"><table class="data" id="requests-table"></table></div>
+        </div>
+      </section>
+
+      <!-- Consolidado -->
+      <section id="tab-consolidado" hidden>
+        <div class="controls" style="margin-bottom:14px">
+          <input class="input" type="date" id="from" aria-label="Desde">
+          <span class="muted small">a</span>
+          <input class="input" type="date" id="to" aria-label="Hasta">
+        </div>
+        <div class="kpi-grid" id="cons-kpis"></div>
+        <div class="grid-2">
+          <section class="card row-card">
+            <header><h3>Por tipo</h3></header>
+            <div id="cons-types"></div>
+          </section>
+          <section class="card row-card">
+            <header><h3>Por día de entrega</h3></header>
+            <div id="cons-days"></div>
+          </section>
+        </div>
+        <div class="card" style="margin-top:14px"><div class="table-wrap"><table class="data" id="cons-products"></table></div></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+  <script src="/shell.js"></script>
+  <script src="/avisos.js"></script>
+</body>
+</html>

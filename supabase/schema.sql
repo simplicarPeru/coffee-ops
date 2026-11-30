@@ -80,7 +80,7 @@ alter table events enable row level security;
 -- Rol comercial (CRM, pedidos B2B y resumen). Se puede ejecutar varias veces.
 alter table users drop constraint if exists users_role_check;
 alter table users add constraint users_role_check
-  check (role in ('admin', 'administrativo', 'comercial', 'leader', 'barista'));
+  check (role in ('admin', 'administrativo', 'comercial', 'tostaduria', 'leader', 'barista'));
 
 create table if not exists crm_contacts (
   id text primary key,
@@ -223,3 +223,47 @@ alter table products enable row level security;
 alter table orders enable row level security;
 alter table order_items enable row level security;
 alter table notifications enable row level security;
+
+-- ---------- Configuración: etapas del CRM, campos personalizados y ajustes de la plataforma ----------
+create table if not exists crm_stages (
+  id text primary key,
+  label text not null,
+  position integer not null default 0,
+  kind text not null default 'open' check (kind in ('open', 'won', 'lost')),
+  color text not null default '#635bff',
+  created_at timestamptz not null default now()
+);
+
+-- Las etapas ahora son configurables: se quita la lista fija y se valida contra crm_stages
+alter table crm_opportunities drop constraint if exists crm_opportunities_stage_check;
+
+insert into crm_stages (id, label, position, kind, color) values
+  ('lead', 'Lead', 1, 'open', '#8792a2'),
+  ('contactado', 'Contactado', 2, 'open', '#0a7ea4'),
+  ('propuesta', 'Propuesta', 3, 'open', '#635bff'),
+  ('negociacion', 'Negociación', 4, 'open', '#b06ab3'),
+  ('ganado', 'Ganado', 5, 'won', '#0e6245'),
+  ('perdido', 'Perdido', 6, 'lost', '#b3263f')
+on conflict (id) do nothing;
+
+create table if not exists crm_fields (
+  id text primary key,
+  key text not null unique,
+  label text not null,
+  type text not null check (type in ('text', 'number', 'date', 'select')),
+  options text[] not null default '{}',
+  position integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+alter table crm_opportunities add column if not exists extra jsonb not null default '{}'::jsonb;
+
+create table if not exists platform_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table crm_stages enable row level security;
+alter table crm_fields enable row level security;
+alter table platform_settings enable row level security;

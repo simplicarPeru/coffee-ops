@@ -14,8 +14,24 @@
       "destination": "/comercial.html"
     },
     {
+      "source": "/tiendas/:id",
+      "destination": "/store-detail.html"
+    },
+    {
       "source": "/logistica",
-      "destination": "/logistica.html"
+      "destination": "/avisos"
+    },
+    {
+      "source": "/operaciones",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/avisos",
+      "destination": "/avisos.html"
+    },
+    {
+      "source": "/configuracion",
+      "destination": "/configuracion.html"
     }
   ],
   "functions": {
