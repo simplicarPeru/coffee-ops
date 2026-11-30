@@ -27,7 +27,18 @@ window.App = (() => {
       opts.headers = headers({ 'Content-Type': 'application/json' });
       opts.body = JSON.stringify(body);
     }
-    const res = await fetch(url, opts);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
+    opts.signal = ctrl.signal;
+    let res;
+    try {
+      res = await fetch(url, opts);
+    } catch (err) {
+      if (err.name === 'AbortError') throw new Error('El servidor tardó demasiado en responder. Intenta de nuevo.');
+      throw new Error('Sin conexión con el servidor. Revisa tu internet e intenta de nuevo.');
+    } finally {
+      clearTimeout(timer);
+    }
     if (res.status === 401) {
       setToken(null);
       location.href = '/login';

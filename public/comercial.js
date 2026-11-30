@@ -105,6 +105,7 @@
 
   // ---------- CRM ----------
   async function loadCrm() {
+    await loadCrmConfig();
     try {
       const [c, o] = await Promise.all([api('GET', '/api/comercial/contacts'), api('GET', '/api/comercial/opportunities')]);
       contacts = c.contacts;
@@ -223,7 +224,7 @@
           <div class="k-list" data-drop="${esc(st.id)}">${list.map(card).join('')}</div>
         </div>`;
     }).join('');
-    $('#kanban').innerHTML = `<div class="k-board">${cols}</div>`;
+    $('#kanban').innerHTML = `<div class="k-board">${cols}<div class="k-col k-add"><button class="k-add-btn" id="add-stage">+ Nueva columna</button></div></div>`;
   }
 
   function bindKanban() {
@@ -268,6 +269,25 @@
       if (b) oppModal(opps.find((x) => x.id === b.dataset.editOpp));
     });
     $('#kanban-search').addEventListener('input', renderKanban);
+    $('#kanban').addEventListener('click', (e) => {
+      if (e.target.closest('#add-stage')) stageModal();
+    });
+  }
+
+  function stageModal() {
+    modal('Nueva columna', `
+      <label class="field"><span>Nombre de la columna</span><input class="input" name="label" required maxlength="40" placeholder="Ej.: Esperando pago"></label>
+      <label class="field"><span>Tipo</span><select class="select" name="kind">
+        <option value="open">Abierta (cuenta en el pipeline)</option>
+        <option value="won">Ganada</option>
+        <option value="lost">Perdida</option>
+      </select></label>
+      <label class="field"><span>Color</span><input class="input" type="color" name="color" value="#635bff"></label>`,
+      async (fd) => {
+        await api('POST', '/api/config/crm/stages', { label: fd.get('label'), kind: fd.get('kind'), color: fd.get('color') });
+        toast('Columna creada');
+        loadCrm();
+      }, 'Crear columna');
   }
 
   function contactOptions(selected) {

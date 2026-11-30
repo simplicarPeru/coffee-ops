@@ -1475,6 +1475,7 @@ async function crmConfig() {
 
 const CONFIG_ADMIN = requireRoles('admin');
 const CRM_READ = requireRoles('admin', 'administrativo', 'comercial');
+const CRM_EDIT = requireRoles('admin', 'administrativo', 'comercial');
 const slugId = (label) => {
   const base = cleanText(label, 40).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
   return `${base}-${uid().slice(0, 6)}`;
@@ -1486,7 +1487,7 @@ app.get('/api/config/crm', auth, CRM_READ, wrap(async (req, res) => {
   res.json({ stages: await listStages(), fields: await listFields() });
 }));
 
-app.post('/api/config/crm/stages', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+app.post('/api/config/crm/stages', auth, CRM_EDIT, wrap(async (req, res) => {
   const label = cleanText(req.body.label, 40);
   if (label.length < 2) return res.status(400).json({ error: 'El nombre de la etapa es obligatorio' });
   const kind = KINDS.includes(req.body.kind) ? req.body.kind : 'open';
@@ -1498,7 +1499,7 @@ app.post('/api/config/crm/stages', auth, CONFIG_ADMIN, wrap(async (req, res) => 
   res.status(201).json({ ok: true, id });
 }));
 
-app.patch('/api/config/crm/stages/:id', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+app.patch('/api/config/crm/stages/:id', auth, CRM_EDIT, wrap(async (req, res) => {
   const patch = {};
   if (req.body.label !== undefined) {
     const label = cleanText(req.body.label, 40);
@@ -1522,7 +1523,7 @@ app.patch('/api/config/crm/stages/:id', auth, CONFIG_ADMIN, wrap(async (req, res
   res.json({ ok: true });
 }));
 
-app.post('/api/config/crm/fields', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+app.post('/api/config/crm/fields', auth, CRM_EDIT, wrap(async (req, res) => {
   const label = cleanText(req.body.label, 40);
   if (label.length < 2) return res.status(400).json({ error: 'El nombre del campo es obligatorio' });
   const type = req.body.type;
@@ -1540,7 +1541,7 @@ app.post('/api/config/crm/fields', auth, CONFIG_ADMIN, wrap(async (req, res) => 
   res.status(201).json({ ok: true, id, key });
 }));
 
-app.patch('/api/config/crm/fields/:id', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+app.patch('/api/config/crm/fields/:id', auth, CRM_EDIT, wrap(async (req, res) => {
   const patch = {};
   if (req.body.label !== undefined) {
     const label = cleanText(req.body.label, 40);
