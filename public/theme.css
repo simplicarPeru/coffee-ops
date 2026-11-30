@@ -26,30 +26,6 @@
   font-feature-settings: "tnum" 1, "cv11" 1;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0a2540;
-    --surface: #0f2d4d;
-    --line: #1f3b5c;
-    --line-soft: #1a3252;
-    --text: #f6f9fc;
-    --muted: #9ca8b8;
-    --subtle: #7a8aa0;
-    --accent: #8b85ff;
-    --accent-hover: #a29dff;
-    --accent-soft: #1d2a5c;
-    --ok: #7fe0b5;
-    --ok-bg: #123a2d;
-    --warn: #ffd079;
-    --warn-bg: #3b2e12;
-    --bad: #ff9aaa;
-    --bad-bg: #3d1a24;
-    --idle: #9ca8b8;
-    --idle-bg: #15314f;
-    --shadow: none;
-    --shadow-lg: 0 12px 32px -8px rgba(0, 0, 0, 0.5);
-  }
-}
 
 body {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -468,3 +444,39 @@ table.data td, table.data th { border-bottom: 1px solid #f2f2f2; }
 .k-value { margin-left: auto; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .k-prob { color: var(--muted); }
 @media (max-width: 900px) { .k-strip { grid-template-columns: 1fr 1fr; } }
+
+/* Modo claro fijo (fondo gris claro) con prioridad sobre hojas base */
+:root:root {
+  color-scheme: light;
+  --bg: #f3f3f3; --surface: #ffffff; --line: #ececec; --line-soft: #f2f2f2;
+  --text: #1b1b1d; --muted: #7d7f85; --subtle: #a4a6ac;
+  --accent: #1b1b1d; --accent-hover: #000000; --accent-soft: #f1f1f1;
+  --lime: #d6f26b; --lavender: #b9b2f6;
+  --ok: #3f9c4a; --ok-bg: #e7f6c4; --warn: #b8860b; --warn-bg: #f6efcf;
+  --bad: #d4544f; --bad-bg: #fbe5e3; --idle: #7d7f85; --idle-bg: #efefef;
+}
+body { background: var(--bg); }
+
+/* Menú lateral: letra más pequeña, íconos y hover con texto oscuro sobre fondo blanco */
+.side-link { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #a8aab1; border-radius: 12px; padding: 8px 12px; }
+.side-link:hover { background: #ffffff; color: #1b1b1d; }
+.side-link.active { background: #ffffff; color: #1b1b1d; font-weight: 600; }
+.side-title { font-size: 11px; color: #6f7178; }
+.side-brand { font-size: 15px; }
+.ico { display: inline-flex; width: 16px; height: 16px; flex: none; }
+.ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side-tour { display: block; width: 100%; background: #ffffff; color: #1b1b1d; border: 0; border-radius: 12px; padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 12px; }
+.side-tour:hover { background: #d6f26b; }
+
+/* Recorrido guiado */
+.tour-spot { position: fixed; border-radius: 16px; box-shadow: 0 0 0 9999px rgba(10, 10, 12, 0.55); z-index: 61; pointer-events: none; transition: all .25s ease; }
+.tour-card { position: fixed; right: 24px; bottom: 24px; width: min(380px, calc(100vw - 32px)); background: #ffffff; color: #1b1b1d; border-radius: 20px; padding: 20px; z-index: 62; box-shadow: 0 24px 60px -12px rgba(0, 0, 0, .35); }
+.tour-card h3 { margin: 4px 0 6px; font-size: 18px; }
+.tour-card p { margin: 0 0 14px; color: #5f6168; font-size: 14px; line-height: 1.5; }
+.tour-count { font-size: 12px; color: #7d7f85; font-weight: 600; }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-actions .grow { flex: 1; }
+.tour-link { background: none; border: 0; color: #7d7f85; cursor: pointer; font: inherit; font-size: 13px; padding: 0; }
+.tour-mini { width: auto; left: 24px; right: auto; padding: 12px 14px; }
+
+.tour-backdrop { position: fixed; inset: 0; background: rgba(10, 10, 12, 0.5); z-index: 60; pointer-events: none; transition: opacity .25s ease; }

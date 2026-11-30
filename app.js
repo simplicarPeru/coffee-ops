@@ -18,6 +18,7 @@ import {
 import {
   listStages, insertStage, updateStage, listFields, insertField, updateField, getSettings, setSetting,
 } from './lib/settings.js';
+import { seedDemo, clearDemo } from './lib/demo.js';
 import {
   listTypes, insertType, listProducts, insertProduct, updateProduct,
   listOrders, getOrder, insertOrder, updateOrder,
@@ -303,7 +304,7 @@ function storeDayView(ctx, idx, store, date, today, hhmm) {
     status,
     statusLabel: ORDER_STATUS_LABEL[status],
     approval: approval
-      ? { status: approval.status, byName: approval.byName, at: approval.at, note: approval.note || '' }
+      ? { status: approval.status, byName: approval.byName, role: approval.role, at: approval.at, note: approval.note || '' }
       : null,
     openedAt,
     onTime: openedAt ? openedAt <= store.openBy : null,
@@ -1573,6 +1574,22 @@ app.patch('/api/config/platform', auth, CONFIG_ADMIN, wrap(async (req, res) => {
     if (!Number.isFinite(radius) || radius < 30 || radius > 1000) return res.status(400).json({ error: 'El radio debe estar entre 30 y 1000 metros' });
     await setSetting('default_radius', radius);
   }
+  res.json({ ok: true });
+}));
+
+// ---------- Datos de demostración (solo admin) ----------
+app.get('/api/demo/status', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  res.json({ active: ctx.users.some((u) => u.username.startsWith('demo.')) });
+}));
+
+app.post('/api/demo/seed', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  const result = await seedDemo();
+  res.status(201).json({ ok: true, users: result.users });
+}));
+
+app.post('/api/demo/clear', auth, CONFIG_ADMIN, wrap(async (req, res) => {
+  await clearDemo();
   res.json({ ok: true });
 }));
 

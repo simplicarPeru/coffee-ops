@@ -297,7 +297,49 @@
   }
 
   // ---------- Plataforma ----------
+  async function loadDemoStatus() {
+    try {
+      const d = await api('GET', '/api/demo/status');
+      $('#demo-status').textContent = d.active ? 'Hay datos de demostración cargados.' : 'No hay datos de demostración cargados.';
+    } catch (err) {
+      $('#demo-status').textContent = err.message;
+    }
+  }
+
+  async function seedDemo() {
+    const btn = $('#demo-seed');
+    btn.disabled = true;
+    try {
+      const d = await api('POST', '/api/demo/seed');
+      const rows = d.users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(ROLE_LABEL[u.role])}</td><td><strong>${esc(u.pin)}</strong></td></tr>`).join('');
+      modal('Datos de demostración listos', `
+        <p class="hint" style="margin:0">Estos son los accesos de las personas de demostración. Guárdalos: el PIN solo se muestra esta vez.</p>
+        <div class="table-wrap"><table class="data"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>PIN</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="hint" style="margin:0">Después se inicia el recorrido guiado para tu usuario.</p>`, async () => {
+        loadDemoStatus();
+        if (window.Tour && window._me) Tour.start(window._me);
+      }, 'Entendido');
+      toast('Datos de demostración cargados');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function clearDemo() {
+    if (!confirm('¿Borrar todos los datos de demostración? No afecta datos reales.')) return;
+    try {
+      await api('POST', '/api/demo/clear');
+      toast('Datos de demostración borrados');
+      loadDemoStatus();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
   async function loadPlatform() {
+    loadDemoStatus();
     await go(async () => {
       const { settings } = await api('GET', '/api/config/platform');
       const f = $('#platform-form');
@@ -321,6 +363,7 @@
   // ---------- Arranque ----------
   async function init() {
     const user = await Shell.mount('config-' + (new URL(location.href).searchParams.get('tab') || 'usuarios'));
+    window._me = user;
     if (!user || user.role !== 'admin') {
       if (user && user.role !== 'admin') location.href = '/operaciones';
       return;
@@ -363,6 +406,9 @@
       if (b) editProduct(state.products.find((p) => p.id === b.dataset.editProduct));
     });
     $('#platform-form').addEventListener('submit', savePlatform);
+    $('#demo-seed').addEventListener('click', seedDemo);
+    $('#demo-clear').addEventListener('click', clearDemo);
+    $('#demo-tour').addEventListener('click', () => window.Tour && Tour.start(window._me));
 
     show(new URL(location.href).searchParams.get('tab') || 'usuarios');
   }
