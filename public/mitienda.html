@@ -61,7 +61,7 @@
 
     <div id="error" class="error-banner" hidden></div>
 
-    <nav class="tabs" id="tabs" role="tablist" aria-label="Secciones de mi tienda" style="grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 13px">
+    <nav class="tabs" id="mt-tabs" role="tablist" aria-label="Secciones de mi tienda" style="grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 13px">
       <button class="tab active" data-tab="pedidos" role="tab">Pedidos al almacén</button>
       <button class="tab" data-tab="apertura" role="tab">Apertura</button>
       <button class="tab" data-tab="horarios" role="tab">Horarios</button>
@@ -81,11 +81,28 @@
       <div class="supply-list" id="supply-list"></div>
     </section>
 
-    <!-- Apertura -->
-    <section id="tab-apertura" class="card" hidden>
-      <header><h3>Apertura de hoy</h3><span class="small muted" id="apertura-date"></span></header>
-      <div id="apertura-status"></div>
-      <a class="btn" href="/tienda">Ir al checklist de apertura</a>
+    <!-- Apertura: checklist de la tienda (fotos, entrada y momentos del día) -->
+    <section id="tab-apertura" hidden>
+      <div id="app" hidden>
+        <div id="approval-banner"></div>
+
+        <section class="card presence-bar">
+          <div>
+            <strong id="presence-title">Entrada a la tienda</strong>
+            <div class="small muted" id="presence-sub"></div>
+          </div>
+          <div class="controls">
+            <button class="btn" id="btn-in">Entrar</button>
+            <button class="btn ghost" id="btn-out">Salir</button>
+          </div>
+          <div class="roster" id="roster" style="width:100%"></div>
+          <div id="entry-photo-box" style="width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center" hidden></div>
+        </section>
+
+        <nav class="tabs" id="tabs" aria-label="Momento del día"></nav>
+        <section class="card summary" id="summary"></section>
+        <div class="checklist" id="checklist"></div>
+      </div>
     </section>
 
     <!-- Horarios semanales: solo líder, en computadora -->
@@ -129,6 +146,8 @@
 
   <script src="/app.js"></script>
   <script src="/permisos.js"></script>
+  <script>window.MI_TIENDA = true;</script>
+  <script src="/store.js"></script>
   <script src="/mitienda.js"></script>
 </body>
 </html>

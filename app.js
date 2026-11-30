@@ -485,7 +485,7 @@ app.use(wrap(async (req, res, next) => {
 // Páginas (en Vercel las sirve el CDN desde public/; aquí quedan como respaldo para local)
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
-app.get('/tienda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store.html')));
+app.get('/tienda', (req, res) => res.redirect('/mitienda?tab=apertura'));
 app.get('/mitienda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'mitienda.html')));
 app.get('/comercial', (req, res) => res.sendFile(path.join(__dirname, 'public', 'comercial.html')));
 app.get('/logistica', (req, res) => res.redirect(301, '/avisos'));

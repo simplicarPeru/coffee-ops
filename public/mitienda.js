@@ -27,13 +27,13 @@
   }
 
   function showTab(name) {
-    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('#mt-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     for (const t of ['pedidos', 'apertura', 'horarios', 'personal']) $(`#tab-${t}`).hidden = t !== name;
     const url = new URL(location.href);
     url.searchParams.set('tab', name);
     history.replaceState(null, '', url);
     if (name === 'pedidos') loadSupply();
-    if (name === 'apertura') renderApertura();
+    if (name === 'apertura') startChecklist();
     if (name === 'personal') renderStaff();
     document.querySelector('.store-app').classList.toggle('wide', name === 'horarios');
     if (name === 'horarios') loadSchedule();
@@ -87,19 +87,12 @@
     }
   }
 
-  // ---------- Apertura ----------
-  function renderApertura() {
-    $('#apertura-date').textContent = App.fmtDate(data.today);
-    const a = data.approval;
-    if (!a) {
-      $('#apertura-status').innerHTML = '<p class="muted">La apertura de hoy todavía no se ha completado.</p>';
-      return;
-    }
-    const [label, tone] = STATUS[a.status] || [a.status, ''];
-    $('#apertura-status').innerHTML = `
-      <p><span class="pill ${tone}">${esc(label)}</span>
-      ${a.byName ? `<span class="small muted"> · por ${esc(a.byName)}</span>` : ''}</p>
-      ${a.note ? `<p class="small muted">${esc(a.note)}</p>` : ''}`;
+  // ---------- Apertura: checklist de la tienda, cargado una sola vez ----------
+  let checklistStarted = false;
+  function startChecklist() {
+    if (checklistStarted || !window.StoreChecklist) return;
+    checklistStarted = true;
+    window.StoreChecklist.start();
   }
 
   // ---------- Personal ----------
@@ -392,7 +385,7 @@
       return setError(err.message);
     }
 
-    document.querySelector('#tabs').addEventListener('click', (e) => {
+    document.querySelector('#mt-tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
       if (b) showTab(b.dataset.tab);
     });
@@ -431,10 +424,10 @@
     // Horarios y personal: solo el líder, en computadora. Los baristas usan pedidos y apertura desde el celular.
     const deskLeader = me.role === 'leader' && isDesktop();
     for (const t of ['horarios', 'personal']) {
-      const btn = document.querySelector(`#tabs [data-tab="${t}"]`);
+      const btn = document.querySelector(`#mt-tabs [data-tab="${t}"]`);
       btn.hidden = !deskLeader;
     }
-    document.getElementById('tabs').style.gridTemplateColumns = deskLeader ? 'repeat(4, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))';
+    document.getElementById('mt-tabs').style.gridTemplateColumns = deskLeader ? 'repeat(4, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))';
     const initial = new URL(location.href).searchParams.get('tab');
     const allowed = deskLeader ? ['pedidos', 'apertura', 'horarios', 'personal'] : ['pedidos', 'apertura'];
     showTab(allowed.includes(initial) ? initial : 'pedidos');

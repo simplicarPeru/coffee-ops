@@ -6,10 +6,6 @@
       "destination": "/login.html"
     },
     {
-      "source": "/tienda",
-      "destination": "/store.html"
-    },
-    {
       "source": "/mitienda",
       "destination": "/mitienda.html"
     },
@@ -49,5 +45,12 @@
     "api/[...all].js": {
       "maxDuration": 60
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/tienda",
+      "destination": "/mitienda?tab=apertura",
+      "permanent": false
+    }
+  ]
 }

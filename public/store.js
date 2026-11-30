@@ -248,10 +248,10 @@
     }
     if (!Perms.require(me.role, document.querySelector('.store-app'))) return;
     $('#who-name').textContent = me.name;
-    $('#logout').addEventListener('click', App.signOut);
+    if (!window.MI_TIENDA) $('#logout').addEventListener('click', App.signOut);
 
     if (!store) {
-      $('#not-store').hidden = false;
+      if ($('#not-store')) $('#not-store').hidden = false;
       if (me.role === 'leader' || me.role === 'barista') $('#not-store p').textContent = 'Tu usuario todavía no está asignado a una tienda. Pide al administrador que te asigne.';
       return;
     }
@@ -288,7 +288,7 @@
     });
 
     await load();
-    await loadSupply();
+    if (!window.MI_TIENDA) await loadSupply();
     setInterval(() => {
       if (document.visibilityState === 'visible' && busy.size === 0) load();
     }, 45000);
@@ -347,7 +347,11 @@
     }
   }
 
-  $('#supply-send')?.addEventListener('click', sendSupply);
-
-  init();
+  // En Mi tienda el checklist se carga desde la pestaña Apertura (sin repetir pedidos ni salir)
+  if (window.MI_TIENDA) {
+    window.StoreChecklist = { start: init };
+  } else {
+    $('#supply-send')?.addEventListener('click', sendSupply);
+    init();
+  }
 })();
