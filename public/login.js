@@ -7,7 +7,7 @@
     if (!App.token()) return;
     try {
       const { user } = await App.api('GET', '/api/me');
-      location.replace(user.role === 'leader' || user.role === 'barista' ? '/tienda' : '/');
+      location.replace(user.role === 'leader' || user.role === 'barista' ? '/mitienda' : '/');
     } catch {
       App.setToken(null);
     }
@@ -27,7 +27,7 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'No se pudo entrar');
       App.setToken(data.token);
-      location.replace(data.user.role === 'leader' || data.user.role === 'barista' ? '/tienda' : data.user.role === 'tostaduria' ? '/avisos' : data.user.role === 'comercial' ? '/comercial' : '/operaciones');
+      location.replace(data.user.role === 'leader' || data.user.role === 'barista' ? '/mitienda' : data.user.role === 'tostaduria' ? '/avisos' : data.user.role === 'comercial' ? '/comercial' : '/operaciones');
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;

@@ -8,7 +8,7 @@ window.Shell = (() => {
       links: [
         { id: 'tiendas', label: 'Tiendas', href: '/operaciones' },
         { id: 'reportes', label: 'Reportes', href: '/operaciones?view=reportes' },
-        { id: 'avisos', label: 'Avisos de central', href: '/avisos' },
+        { id: 'avisos', label: 'Avisos de almacén', href: '/avisos' },
       ],
     },
     {

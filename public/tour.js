@@ -9,7 +9,7 @@ window.Tour = (() => {
       { path: '/operaciones', title: 'Operaciones: el día de un vistazo', text: 'Cada tienda aparece como operativa (apertura aprobada) o cerrada. Haz clic en una para abrir su detalle.', sel: '.store-row' },
       { path: '/tiendas/tienda-01', title: 'Detalle de tienda', text: 'Checklist de apertura, mediodía y cierre con sus fotos, quién está dentro y los pedidos de insumos.', sel: '#moments' },
       { path: '/operaciones?view=reportes', title: 'Reportes de apertura', text: 'Hora de apertura, puntualidad y aprobación por tienda y día. Se exporta a CSV.', sel: '#per-store' },
-      { path: '/avisos?tab=solicitudes', title: 'Avisos de central', text: 'Las tiendas piden insumos aquí. Avanza cada solicitud en el embudo hasta marcarla como suplida.', sel: '#funnel' },
+      { path: '/avisos?tab=solicitudes', title: 'Avisos de almacén', text: 'Las tiendas piden insumos aquí. Avanza cada solicitud en el embudo hasta marcarla como suplida.', sel: '#funnel' },
       { path: '/comercial?tab=crm', title: 'CRM en tablero', text: 'Arrastra cada oportunidad a su etapa. Los seguimientos vencidos salen en rojo.', sel: '#kanban' },
       { path: '/comercial?tab=pedidos', title: 'Pedidos B2B', text: 'Pedidos de clientes con productos, fecha de entrega y foto de entrega.', sel: '#orders-table' },
       { path: '/configuracion?tab=usuarios', title: 'Configuración', text: 'Usuarios, tiendas, etapas y campos del CRM, catálogo y valores por defecto. Solo el administrador ve esta sección.', sel: '#tab-usuarios' },

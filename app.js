@@ -9,6 +9,7 @@ import {
   insertUser, updateUser, insertStore, updateStore, countRows,
   getCheckRow, saveCheck, getApproval, saveApproval, deleteApproval,
   insertEvents, listStoreEvents,
+  findStoreRowForUser, listUsersByIds, findUserByUsername,
 } from './lib/db.js';
 import { uploadPhoto, removePhoto, signUrls, LOCAL_UPLOADS_DIR, storageMode } from './lib/storage.js';
 import {
@@ -482,6 +483,7 @@ app.use(wrap(async (req, res, next) => {
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
 app.get('/tienda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store.html')));
+app.get('/mitienda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'mitienda.html')));
 app.get('/comercial', (req, res) => res.sendFile(path.join(__dirname, 'public', 'comercial.html')));
 app.get('/logistica', (req, res) => res.redirect(301, '/avisos'));
 app.get('/tiendas/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store-detail.html')));
@@ -1369,6 +1371,92 @@ app.get('/api/stores/:id/supply-orders', auth, wrap(async (req, res) => {
   const isStaff = membersOf(ctx, store).some((u) => u.id === req.user.id);
   if (!isStaff && !['admin', 'administrativo'].includes(req.user.role)) return res.status(403).json({ error: 'Esta tienda no es tuya' });
   res.json(await attachPhotoUrls({ orders: await listOrders({ source: 'tienda', storeId: store.id }) }));
+}));
+
+// ---------- Mi tienda: líder y baristas ----------
+// El administrador no entra a este módulo: solo el personal de la tienda.
+const staffOnly = requireRoles('leader', 'barista');
+const leaderOnly = requireRoles('leader');
+
+const myStore = wrap(async (req, res, next) => {
+  const store = await findStoreRowForUser(req.user.id);
+  if (!store) return res.status(404).json({ error: 'No tienes una tienda asignada' });
+  req.store = store;
+  next();
+});
+
+const staffOut = (u, store) => ({
+  id: u.id,
+  name: u.name,
+  username: u.username,
+  role: store.leaderId === u.id ? 'leader' : 'barista',
+  active: u.active,
+});
+
+app.get('/api/mi-tienda', auth, staffOnly, myStore, wrap(async (req, res) => {
+  const store = req.store;
+  const { today } = lima();
+  const staff = (await listUsersByIds([store.leaderId, ...store.baristaIds].filter(Boolean)))
+    .filter((u) => u.active)
+    .map((u) => staffOut(u, store));
+  const approval = await getApproval(today, store.id);
+  res.json({
+    store: { id: store.id, name: store.name, openBy: store.openBy },
+    role: req.user.role,
+    canManage: req.user.role === 'leader',
+    today,
+    approval: approval ? { status: approval.status, byName: approval.byName, at: approval.at, note: approval.note } : null,
+    staff,
+  });
+}));
+
+app.post('/api/mi-tienda/personal', auth, leaderOnly, myStore, wrap(async (req, res) => {
+  const store = req.store;
+  const name = cleanText(req.body.name, 60);
+  const username = cleanText(req.body.username, 30).toLowerCase();
+  const pin = String(req.body.pin ?? '');
+  if (name.length < 2) return res.status(400).json({ error: 'El nombre es obligatorio' });
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: 'Usuario: 3–30 letras, números, punto, guion o guion bajo' });
+  if (!PIN_RE.test(pin)) return res.status(400).json({ error: 'El PIN debe tener de 4 a 6 números' });
+  if (await findUserByUsername(username)) return res.status(409).json({ error: 'Ese usuario ya existe' });
+
+  const user = { id: uid(), name, username, role: 'barista', active: true, ...hashPin(pin) };
+  await insertUser(user);
+  await updateStore(store.id, { ...store, baristaIds: [...store.baristaIds, user.id] });
+  await insertEvents([{ type: 'staff.added', storeId: store.id, userId: req.user.id, userName: req.user.name, detail: { name, username, createdUserId: user.id } }]);
+  res.status(201).json({ user: staffOut(user, store) });
+}));
+
+app.patch('/api/mi-tienda/personal/:id', auth, leaderOnly, myStore, wrap(async (req, res) => {
+  const store = req.store;
+  if (!store.baristaIds.includes(req.params.id)) return res.status(404).json({ error: 'Esa persona no es parte de tu tienda' });
+  const [target] = await listUsersByIds([req.params.id]);
+  if (!target) return res.status(404).json({ error: 'Usuario no encontrado' });
+  const b = req.body;
+
+  if (b.remove === true) {
+    // Quitar de la tienda y desactivar: ya no puede entrar
+    await updateStore(store.id, { ...store, baristaIds: store.baristaIds.filter((id) => id !== target.id) });
+    await updateUser(target.id, { active: false });
+    await deleteSessionsForUser(target.id);
+    await insertEvents([{ type: 'staff.removed', storeId: store.id, userId: req.user.id, userName: req.user.name, detail: { name: target.name, removedUserId: target.id } }]);
+    return res.json({ ok: true });
+  }
+
+  const patch = {};
+  if (b.name !== undefined) {
+    const name = cleanText(b.name, 60);
+    if (name.length < 2) return res.status(400).json({ error: 'El nombre es obligatorio' });
+    patch.name = name;
+  }
+  if (b.pin) {
+    const pin = String(b.pin);
+    if (!PIN_RE.test(pin)) return res.status(400).json({ error: 'El PIN debe tener de 4 a 6 números' });
+    Object.assign(patch, hashPin(pin));
+    await deleteSessionsForUser(target.id);
+  }
+  await updateUser(target.id, patch);
+  res.json({ ok: true });
 }));
 
 // ---------- Logística y tostaduría ----------

@@ -566,3 +566,7 @@ body.nav-hidden .main { padding-left: 64px; }
 #view-tiendas .store-row { padding: 6px 16px; }
 #view-tiendas .store-name { font-size: 13.5px; }
 #view-tiendas .store-row .small { font-size: 12px; }
+
+/* Mi tienda: pestañas con texto visible en la pestaña activa */
+#tabs.tabs .tab { color: var(--text); font-size: 13px; line-height: 1.2; }
+#tabs.tabs .tab.active { background: #1b1b1d; color: #fff; }
