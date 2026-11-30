@@ -511,7 +511,7 @@
       return setError(err.message || 'No se pudo cargar la página. Recarga e intenta de nuevo.');
     }
     if (!me) return;
-    if (!['admin', 'administrativo', 'comercial'].includes(me.role)) return (location.href = Shell.HOME[me.role] || '/tienda');
+    // Quien no es de comercial ya ve el aviso de permisos desde Shell.mount
     // Si la configuración del CRM falla, la página sigue funcionando y muestra el motivo
     try {
       await loadCrmConfig();

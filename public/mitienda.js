@@ -383,7 +383,7 @@
     } catch (err) {
       return setError(err.message);
     }
-    if (!['leader', 'barista'].includes(me.role)) return (location.href = '/');
+    if (!Perms.require(me.role, document.querySelector('.store-app'))) return;
 
     try {
       await load();

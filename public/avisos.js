@@ -181,10 +181,7 @@
   async function init() {
     const wanted = new URL(location.href).searchParams.get('tab') || 'avisos';
     const user = await Shell.mount('avisos');
-    if (!user || !['admin', 'administrativo', 'tostaduria'].includes(user.role)) {
-      if (user && !['admin', 'administrativo', 'tostaduria'].includes(user.role)) location.href = '/comercial';
-      return;
-    }
+    if (!user) return;
 
     $('#tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');

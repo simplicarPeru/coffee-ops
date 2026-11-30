@@ -246,6 +246,7 @@
     } catch {
       return;
     }
+    if (!Perms.require(me.role, document.querySelector('.store-app'))) return;
     $('#who-name').textContent = me.name;
     $('#logout').addEventListener('click', App.signOut);
 

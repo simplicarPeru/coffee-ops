@@ -103,7 +103,6 @@
     const wanted = new URL(location.href).searchParams.get('view') === 'reportes' ? 'reportes' : 'tiendas';
     me = await Shell.mount(wanted === 'reportes' ? 'reportes' : 'tiendas');
     if (!me) return;
-    if (!['admin', 'administrativo'].includes(me.role)) return (location.href = Shell.HOME[me.role] || '/login');
 
     const urlDate = new URL(location.href).searchParams.get('date');
     $('#date').value = /^\d{4}-\d{2}-\d{2}$/.test(urlDate || '') ? urlDate : App.todayISO();

@@ -198,7 +198,6 @@
       return;
     }
     if (!me) return;
-    if (!['admin', 'administrativo'].includes(me.role)) return (location.href = me.role === 'comercial' ? '/comercial' : me.role === 'tostaduria' ? '/avisos' : '/tienda');
 
     storeId = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
     $('#who').textContent = `${me.name} · ${ROLE_LABEL[me.role]}`;

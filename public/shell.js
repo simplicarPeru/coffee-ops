@@ -119,8 +119,9 @@ window.Shell = (() => {
     const sidebar = document.getElementById('sidebar');
     const visible = SECTIONS.filter((sec) => sec.roles.includes(user.role));
     if (!visible.length) {
-      location.href = user.role === 'leader' || user.role === 'barista' ? '/mitienda' : (HOME[user.role] || '/login');
-      return user;
+      // Roles de tienda (líder y barista) no usan el menú: van a Mi tienda
+      Perms.lock(user.role);
+      return null;
     }
     sidebar.innerHTML = `
       <a class="side-brand" href="${HOME[user.role] || '/'}">
@@ -140,6 +141,7 @@ window.Shell = (() => {
     document.getElementById('logout').addEventListener('click', App.signOut);
     setupNavToggle();
     document.getElementById('tour-btn').addEventListener('click', () => window.Tour && Tour.start(user));
+    if (!Perms.require(user.role, document.querySelector('.main'))) return null;
     if (window.Tour) Tour.autostart(user);
     return user;
   }

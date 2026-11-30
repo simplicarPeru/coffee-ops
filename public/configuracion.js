@@ -383,10 +383,7 @@
   async function init() {
     const user = await Shell.mount('config-' + (new URL(location.href).searchParams.get('tab') || 'usuarios'));
     window._me = user;
-    if (!user || user.role !== 'admin') {
-      if (user && user.role !== 'admin') location.href = '/operaciones';
-      return;
-    }
+    if (!user) return;
 
     $('#tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
