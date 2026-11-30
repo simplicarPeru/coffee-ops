@@ -54,13 +54,27 @@ window.Shell = (() => {
 
   const HOME = { admin: '/operaciones', administrativo: '/operaciones', comercial: '/comercial', tostaduria: '/avisos' };
 
+  // Datos del usuario en caché de sesión del navegador (5 min) para no esperar /api/me en cada pantalla
+  const ME_KEY = 'coffee-ops:me';
+  const ME_TTL_MS = 5 * 60 * 1000;
+  async function currentUser() {
+    const token = App.token();
+    try {
+      const c = JSON.parse(sessionStorage.getItem(ME_KEY) || 'null');
+      if (c && c.token === token && Date.now() - c.at < ME_TTL_MS) return c.user;
+    } catch (e) { /* sin almacenamiento: se consulta siempre */ }
+    const { user } = await App.api('GET', '/api/me');
+    try { sessionStorage.setItem(ME_KEY, JSON.stringify({ token, at: Date.now(), user })); } catch (e) {}
+    return user;
+  }
+
   // Monta el menú en #sidebar y devuelve el usuario. Redirige si el rol no tiene acceso a la sección.
   async function mount(activeLinkId) {
     if (!App.token()) {
       location.href = '/login';
       return null;
     }
-    const { user } = await App.api('GET', '/api/me');
+    const user = await currentUser();
     const sidebar = document.getElementById('sidebar');
     const visible = SECTIONS.filter((sec) => sec.roles.includes(user.role));
     if (!visible.length) {

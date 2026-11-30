@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STORES as SEED_STORES, MOMENTS, MOMENT_ORDER, TIMEZONE } from './config.js';
 import {
-  loadContext, getSessionUser, createSession, deleteSession, deleteSessionsForUser,
+  loadContext, findStoreForUser, getSessionUser, createSession, deleteSession, deleteSessionsForUser,
   insertUser, updateUser, insertStore, updateStore, countRows,
   getCheckRow, saveCheck, getApproval, saveApproval, deleteApproval,
   insertEvents, listStoreEvents,
@@ -19,6 +19,7 @@ import {
   listStages, insertStage, updateStage, listFields, insertField, updateField, getSettings, setSetting,
 } from './lib/settings.js';
 import { seedDemo, clearDemo } from './lib/demo.js';
+import { timing } from './lib/db.js';
 import {
   listTypes, insertType, listProducts, insertProduct, updateProduct,
   listOrders, getOrder, insertOrder, updateOrder,
@@ -453,6 +454,23 @@ function newPhotoPath(date, storeId, mimetype, prefix = '') {
 // ---------- App ----------
 const app = express();
 app.use(express.json({ limit: '100kb' }));
+// Medición de latencia: Server-Timing en cada respuesta de la API y registro de las lentas
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api/')) return next();
+  const store = { queries: 0, dbMs: 0 };
+  const start = performance.now();
+  timing.run(store, () => {
+    const origWriteHead = res.writeHead;
+    res.writeHead = function (...args) {
+      const total = performance.now() - start;
+      const dur = (n) => n.toFixed(1);
+      res.setHeader('Server-Timing', `db;dur=${dur(store.dbMs)}, total;dur=${dur(total)}, queries;desc="${store.queries}"`);
+      if (total > 400) console.warn(`lenta ${req.method} ${req.path} total=${dur(total)}ms db=${dur(store.dbMs)}ms queries=${store.queries}`);
+      return origWriteHead.apply(this, args);
+    };
+    next();
+  });
+});
 app.use(wrap(async (req, res, next) => {
   await ensureBootstrap();
   next();
@@ -501,12 +519,8 @@ app.post('/api/logout', wrap(async (req, res) => {
 }));
 
 app.get('/api/me', auth, wrap(async (req, res) => {
-  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
-  const store = storeOfUser(ctx, req.user.id);
-  res.json({
-    user: req.user,
-    store: store ? { id: store.id, name: store.name, openBy: store.openBy } : null,
-  });
+  const store = await findStoreForUser(req.user.id);
+  res.json({ user: req.user, store });
 }));
 
 // ---------- Usuarios (admin) ----------

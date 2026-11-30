@@ -145,6 +145,7 @@ window.App = (() => {
   function signOut() {
     api('POST', '/api/logout').catch(() => {}).finally(() => {
       setToken(null);
+      try { sessionStorage.removeItem('coffee-ops:me'); } catch (e) {}
       location.href = '/login';
     });
   }
