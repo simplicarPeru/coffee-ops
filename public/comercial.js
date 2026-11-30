@@ -125,6 +125,7 @@
     const isOpps = sub === 'opps';
     $('#kanban').hidden = !isOpps;
     $('#k-strip').hidden = !isOpps;
+    $('#k-nav').hidden = !isOpps;
     $('#crm-card').hidden = isOpps;
     $('#kanban-search').hidden = !isOpps;
     if (isOpps) return renderKanban();
@@ -172,6 +173,21 @@
   }
 
   const kContact = (id) => contacts.find((c) => c.id === id)?.name || '';
+
+  // Barra para desplazar el tablero a izquierda y derecha
+  const kBoard = () => document.querySelector('#kanban .k-board');
+  function syncKNav() {
+    const b = kBoard();
+    const range = $('#k-range');
+    if (!b) return;
+    const max = b.scrollWidth - b.clientWidth;
+    range.disabled = max <= 0;
+    range.value = max > 0 ? Math.round((b.scrollLeft / max) * 100) : 0;
+  }
+  function scrollKanban(dir) {
+    const b = kBoard();
+    if (b) b.scrollBy({ left: dir * Math.max(240, b.clientWidth * 0.8), behavior: 'smooth' });
+  }
 
   function renderKanban() {
     const today = App.todayISO();
@@ -225,6 +241,7 @@
         </div>`;
     }).join('');
     $('#kanban').innerHTML = `<div class="k-board">${cols}<div class="k-col k-add"><button class="k-add-btn" id="add-stage">+ Nueva columna</button></div></div>`;
+    syncKNav();
   }
 
   function bindKanban() {
@@ -516,6 +533,17 @@
       const pr = e.target.closest('[data-proof]');
       if (pr && pr.files?.[0]) uploadProof(pr.dataset.proof, pr.files[0]);
     });
+
+    $('#k-prev').addEventListener('click', () => scrollKanban(-1));
+    $('#k-next').addEventListener('click', () => scrollKanban(1));
+    $('#k-range').addEventListener('input', (e) => {
+      const b = kBoard();
+      if (!b) return;
+      b.scrollLeft = (Number(e.target.value) / 100) * (b.scrollWidth - b.clientWidth);
+    });
+    // Captura: el evento de desplazamiento no sube por el DOM, pero sí llega con captura
+    $('#kanban').addEventListener('scroll', syncKNav, true);
+    window.addEventListener('resize', syncKNav);
 
     const initial = new URL(location.href).searchParams.get('tab');
     show(['resumen', 'crm', 'pedidos'].includes(initial) ? initial : 'resumen');

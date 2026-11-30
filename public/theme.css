@@ -534,3 +534,18 @@ body { background: var(--bg); }
 .k-add { display: flex; align-items: flex-start; }
 .k-add-btn { background: #fff; border: 1px dashed #cfcfcf; color: var(--muted); border-radius: 16px; padding: 14px 16px; font: inherit; font-size: 13px; cursor: pointer; width: 100%; }
 .k-add-btn:hover { color: var(--text); border-color: var(--text); }
+
+/* Menú lateral ocultable */
+.side-hide { position: absolute; top: 14px; right: 12px; width: 26px; height: 26px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.side-hide:hover { background: rgba(255,255,255,.12); color: #fff; }
+.sidebar { position: sticky; }
+.side-show { display: none; position: fixed; top: 14px; left: 14px; z-index: 60; width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 17px; cursor: pointer; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+body.nav-hidden .side-show { display: inline-flex; }
+body.nav-hidden .sidebar { display: none; }
+body.nav-hidden .main { padding-left: 64px; }
+
+/* Barra para desplazar el tablero CRM */
+.k-nav { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.k-nav input[type=range] { flex: 1; accent-color: var(--text); }
+.k-nav input[type=range]:disabled { opacity: .35; }
+.k-nav .btn { min-width: 34px; }

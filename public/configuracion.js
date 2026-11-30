@@ -7,6 +7,7 @@
   const KIND_LABEL = { open: 'Abierta', won: 'Ganada', lost: 'Perdida' };
   const TABS = ['usuarios', 'tiendas', 'crm', 'catalogo', 'plataforma'];
 
+  const MANDATORY_STAGE_IDS = ['oportunidad', 'rechazada', 'ganada'];
   let state = { users: [], stores: [], stages: [], fields: [], types: [], products: [], settings: {} };
   let tab = 'usuarios';
 
@@ -177,7 +178,10 @@
             <td>${esc(KIND_LABEL[s.kind])}</td>
             <td class="small muted">${esc(s.color)}</td>
             <td class="num">${s.position}</td>
-            <td class="num"><button class="btn ghost small" data-edit-stage="${esc(s.id)}">Editar</button></td>
+            <td class="num">
+              <button class="btn ghost small" data-edit-stage="${esc(s.id)}">Editar</button>
+              <button class="btn ghost small" data-del-stage="${esc(s.id)}" ${MANDATORY_STAGE_IDS.includes(s.id) ? 'disabled title="Columna obligatoria"' : ''} style="color:#b3263f">Borrar</button>
+            </td>
           </tr>`).join('')}</tbody>`;
       $('#fields-table').innerHTML = `
         <thead><tr><th>Campo</th><th>Clave</th><th>Tipo</th><th>Opciones</th><th class="num">Posición</th><th></th></tr></thead>
@@ -202,6 +206,21 @@
       <label class="field"><span>Color</span><input class="input" type="color" name="color" value="${esc(stage?.color || '#635bff')}"></label>
       ${stage ? `<label class="field"><span>Posición en el embudo</span><input class="input" type="number" min="1" name="position" value="${stage.position}"></label>` : ''}
       <p class="hint">Las oportunidades en etapas "Abierta" cuentan para el pipeline. "Ganada" y "Perdida" cierran la oportunidad.</p>`;
+  }
+
+  // Borrar una etapa: sus oportunidades se mueven a otra etapa que se elige aquí
+  function deleteStage(stage) {
+    if (!stage) return;
+    const others = state.stages.filter((s) => s.id !== stage.id);
+    if (!others.length) return toast('No se puede borrar la única etapa');
+    const options = others.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
+    modal(`Borrar etapa ${stage.label}`, `
+      <p class="small muted" style="margin:0 0 12px">Las oportunidades de esta etapa se pasarán a la etapa que elijas. Esta acción no se puede deshacer.</p>
+      <label class="field"><span>Mover sus oportunidades a</span><select class="select" name="moveTo" required>${options}</select></label>`, async (fd) => {
+      await api('DELETE', `/api/config/crm/stages/${encodeURIComponent(stage.id)}`, { moveTo: fd.get('moveTo') });
+      toast('Etapa borrada');
+      loadCrm();
+    }, 'Borrar etapa');
   }
 
   function editStage(stage) {
@@ -387,6 +406,8 @@
     $('#stages-table').addEventListener('click', (e) => {
       const b = e.target.closest('[data-edit-stage]');
       if (b) editStage(state.stages.find((s) => s.id === b.dataset.editStage));
+      const d = e.target.closest('[data-del-stage]');
+      if (d) deleteStage(state.stages.find((s) => s.id === d.dataset.delStage));
     });
     $('#new-field').addEventListener('click', () => editField(null));
     $('#fields-table').addEventListener('click', (e) => {

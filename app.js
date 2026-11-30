@@ -17,7 +17,7 @@ import {
 } from './lib/comercial.js';
 import {
   ensureMandatoryStages, MANDATORY_IDS,
-  listStages, insertStage, updateStage, listFields, insertField, updateField, getSettings, setSetting,
+  listStages, insertStage, updateStage, deleteStage, listFields, insertField, updateField, getSettings, setSetting,
 } from './lib/settings.js';
 import { seedDemo, clearDemo } from './lib/demo.js';
 import { timing } from './lib/db.js';
@@ -1539,6 +1539,19 @@ app.patch('/api/config/crm/stages/:id', auth, CRM_EDIT, wrap(async (req, res) =>
     patch.position = position;
   }
   await updateStage(req.params.id, patch);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/config/crm/stages/:id', auth, CRM_EDIT, wrap(async (req, res) => {
+  const id = req.params.id;
+  if (MANDATORY_IDS.includes(id)) return res.status(400).json({ error: 'Esta columna es obligatoria y no se puede borrar' });
+  const stages = await listStages();
+  if (!stages.some((st) => st.id === id)) return res.status(404).json({ error: 'Etapa no encontrada' });
+  const moveTo = typeof req.body?.moveTo === 'string' ? req.body.moveTo : '';
+  if (!moveTo || moveTo === id || !stages.some((st) => st.id === moveTo)) {
+    return res.status(400).json({ error: 'Elige a qué etapa mover las oportunidades de esta columna' });
+  }
+  await deleteStage(id, moveTo);
   res.json({ ok: true });
 }));
 

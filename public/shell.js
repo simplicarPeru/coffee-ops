@@ -68,6 +68,38 @@ window.Shell = (() => {
     return user;
   }
 
+  // Ocultar/mostrar el menú lateral para dar más espacio al contenido (se recuerda en este navegador)
+  const NAV_KEY = 'coffee-ops:nav-hidden';
+  function setNavHidden(hidden) {
+    document.body.classList.toggle('nav-hidden', hidden);
+    try { localStorage.setItem(NAV_KEY, hidden ? '1' : '0'); } catch (e) {}
+  }
+  function setupNavToggle() {
+    const sidebar = document.getElementById('sidebar');
+    if (!document.getElementById('side-hide')) {
+      const hide = document.createElement('button');
+      hide.id = 'side-hide';
+      hide.className = 'side-hide';
+      hide.setAttribute('aria-label', 'Ocultar menú');
+      hide.title = 'Ocultar menú';
+      hide.textContent = '‹';
+      hide.addEventListener('click', () => setNavHidden(true));
+      sidebar.prepend(hide);
+
+      const show = document.createElement('button');
+      show.id = 'side-show';
+      show.className = 'side-show';
+      show.setAttribute('aria-label', 'Mostrar menú');
+      show.title = 'Mostrar menú';
+      show.textContent = '☰';
+      show.addEventListener('click', () => setNavHidden(false));
+      document.body.appendChild(show);
+    }
+    let hidden = false;
+    try { hidden = localStorage.getItem(NAV_KEY) === '1'; } catch (e) {}
+    document.body.classList.toggle('nav-hidden', hidden);
+  }
+
   // Monta el menú en #sidebar y devuelve el usuario. Redirige si el rol no tiene acceso a la sección.
   async function mount(activeLinkId) {
     if (!App.token()) {
@@ -97,6 +129,7 @@ window.Shell = (() => {
         <button class="side-logout" id="logout">Salir</button>
       </div>`;
     document.getElementById('logout').addEventListener('click', App.signOut);
+    setupNavToggle();
     document.getElementById('tour-btn').addEventListener('click', () => window.Tour && Tour.start(user));
     if (window.Tour) Tour.autostart(user);
     return user;
