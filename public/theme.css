@@ -576,3 +576,6 @@ body.nav-hidden .main { padding-left: 64px; }
 .sched-status.corto { background: #fde2e7; color: #b3263f; }
 .sched-status.ok { background: #e6f7d6; color: #2f6b12; }
 .sched-status.sobra { background: #e7e4fb; color: #4b3fa8; }
+
+/* El atributo hidden siempre oculta, aunque la clase de la sección ponga display */
+[hidden] { display: none !important; }
