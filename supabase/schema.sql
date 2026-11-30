@@ -279,9 +279,10 @@ create table if not exists schedules (
   start_time text not null,              -- 'HH:MM' (hora de Lima)
   end_time text not null,
   created_by text,
-  updated_at timestamptz not null default now(),
-  unique (store_id, user_id, day)
+  updated_at timestamptz not null default now()
 );
+-- Varios bloques por persona y día (turnos partidos); las reglas se validan en la aplicación
+alter table schedules drop constraint if exists schedules_store_id_user_id_day_key;
 create index if not exists schedules_store_day on schedules (store_id, day);
 
 alter table schedules enable row level security;

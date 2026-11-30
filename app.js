@@ -23,7 +23,7 @@ import {
 import { seedDemo, clearDemo } from './lib/demo.js';
 import { timing } from './lib/db.js';
 import {
-  listWeekEntries, upsertEntry, deleteEntry, capacityRange, getMinStaff, setMinStaff,
+  listWeekEntries, insertEntry, updateEntry, deleteEntry, userDayEntries, capacityRange, getMinStaff, setMinStaff,
 } from './lib/schedule.js';
 import {
   listTypes, insertType, listProducts, insertProduct, updateProduct,
@@ -1488,7 +1488,40 @@ function validWeekParam(raw) {
   return mondayOf(d);
 }
 
-app.get('/api/mi-tienda/horarios', auth, staffOnly, myStore, wrap(async (req, res) => {
+// Reglas de un día para una persona: bloques de 8 h como máximo, sin solaparse,
+// y sin más de 8 horas seguidas (dos bloques separados menos de 1 h cuentan como seguidos).
+const MAX_BLOCK_MIN = 480;
+const MAX_CONTINUOUS_MIN = 480;
+const BREAK_MIN = 60;
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+function checkShift(existing, cand) {
+  const s = toMin(cand.start);
+  const e = toMin(cand.end);
+  if (!(s < e)) return 'La hora de salida debe ser posterior a la de entrada';
+  if (s % 15 || e % 15) return 'Los turnos se marcan en tramos de 15 minutos';
+  if (e - s > MAX_BLOCK_MIN) return 'Un bloque no puede durar más de 8 horas';
+  const others = existing.filter((x) => x.id !== cand.id).map((x) => ({ id: x.id, s: toMin(x.start), e: toMin(x.end) }));
+  if (others.some((o) => s < o.e && o.s < e)) return 'Ese horario se cruza con otro turno de la misma persona';
+  const all = [...others, { id: cand.id || 'new', s, e }].sort((a, b) => a.s - b.s);
+  // Agrupa bloques seguidos (pausa menor a 1 h) y revisa el tramo que contiene el candidato
+  let group = [all[0]];
+  const groups = [];
+  for (let i = 1; i < all.length; i++) {
+    if (all[i].s - group[group.length - 1].e < BREAK_MIN) group.push(all[i]);
+    else { groups.push(group); group = [all[i]]; }
+  }
+  groups.push(group);
+  const hit = groups.find((g) => g.some((b) => b.id === (cand.id || 'new')));
+  const spanMin = hit[hit.length - 1].e - hit[0].s;
+  if (spanMin > MAX_CONTINUOUS_MIN) return 'Más de 8 horas seguidas: deja al menos 1 hora de pausa entre bloques';
+  return null;
+}
+
+const TIME_OK = (t) => TIME_RE.test(String(t || ''));
+const DAY_OK = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+
+app.get('/api/mi-tienda/horarios', auth, leaderOnly, myStore, wrap(async (req, res) => {
   const store = req.store;
   const monday = validWeekParam(req.query.week);
   const days = weekDays(monday);
@@ -1498,12 +1531,12 @@ app.get('/api/mi-tienda/horarios', auth, staffOnly, myStore, wrap(async (req, re
   const entries = await listWeekEntries(store.id, days[0], days[6]);
   const minStaff = await getMinStaff(store.id);
   const summary = days.map((day) => {
-    const people = entries.filter((e) => e.day === day).length;
+    const people = new Set(entries.filter((e) => e.day === day).map((e) => e.userId)).size;
     return { day, people, status: capacityStatus(people, minStaff) };
   });
   res.json({
     store: { id: store.id, name: store.name },
-    canManage: req.user.role === 'leader',
+    canManage: true,
     weekStart: monday,
     days,
     staff,
@@ -1513,23 +1546,37 @@ app.get('/api/mi-tienda/horarios', auth, staffOnly, myStore, wrap(async (req, re
   });
 }));
 
-app.put('/api/mi-tienda/horarios', auth, leaderOnly, myStore, wrap(async (req, res) => {
+app.post('/api/mi-tienda/horarios', auth, leaderOnly, myStore, wrap(async (req, res) => {
   const store = req.store;
   const b = req.body;
-  const day = String(b.day || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return res.status(400).json({ error: 'Día no válido' });
+  if (!DAY_OK(b.day)) return res.status(400).json({ error: 'Día no válido' });
   if (!store.leaderId || ![store.leaderId, ...store.baristaIds].includes(b.userId)) {
     return res.status(400).json({ error: 'Esa persona no es parte de tu tienda' });
   }
-  if (b.clear) {
-    await deleteEntry(store.id, b.userId, day);
-    return res.json({ ok: true });
-  }
-  const start = String(b.start || '');
-  const end = String(b.end || '');
-  if (!TIME_RE.test(start) || !TIME_RE.test(end)) return res.status(400).json({ error: 'Las horas deben tener formato HH:MM' });
-  if (start >= end) return res.status(400).json({ error: 'La hora de salida debe ser posterior a la de entrada' });
-  await upsertEntry({ id: uid(), storeId: store.id, userId: b.userId, day, start, end, createdBy: req.user.id });
+  if (!TIME_OK(b.start) || !TIME_OK(b.end)) return res.status(400).json({ error: 'Las horas deben tener formato HH:MM' });
+  const existing = await userDayEntries(store.id, b.userId, b.day);
+  const problem = checkShift(existing, { start: b.start, end: b.end });
+  if (problem) return res.status(400).json({ error: problem });
+  const id = uid();
+  await insertEntry({ id, storeId: store.id, userId: b.userId, day: b.day, start: b.start, end: b.end, createdBy: req.user.id });
+  res.status(201).json({ ok: true, id });
+}));
+
+app.put('/api/mi-tienda/horarios/:id', auth, leaderOnly, myStore, wrap(async (req, res) => {
+  const store = req.store;
+  const b = req.body;
+  const current = (await listWeekEntries(store.id, '1970-01-01', '2999-12-31')).find((e) => e.id === req.params.id);
+  if (!current) return res.status(404).json({ error: 'Turno no encontrado' });
+  if (!TIME_OK(b.start) || !TIME_OK(b.end)) return res.status(400).json({ error: 'Las horas deben tener formato HH:MM' });
+  const existing = await userDayEntries(store.id, current.userId, current.day);
+  const problem = checkShift(existing, { id: current.id, start: b.start, end: b.end });
+  if (problem) return res.status(400).json({ error: problem });
+  await updateEntry(current.id, store.id, b.start, b.end);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/mi-tienda/horarios/:id', auth, leaderOnly, myStore, wrap(async (req, res) => {
+  await deleteEntry(req.params.id, req.store.id);
   res.json({ ok: true });
 }));
 

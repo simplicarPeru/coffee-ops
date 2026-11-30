@@ -35,6 +35,7 @@
     if (name === 'pedidos') loadSupply();
     if (name === 'apertura') renderApertura();
     if (name === 'personal') renderStaff();
+    document.querySelector('.store-app').classList.toggle('wide', name === 'horarios');
     if (name === 'horarios') loadSchedule();
   }
 
@@ -163,11 +164,26 @@
     }
   }
 
-  // ---------- Horarios ----------
+  // ---------- Horarios (calendario semanal, solo líder en computadora) ----------
   const DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   const STATUS_TEXT = { corto: 'Corto', ok: 'Ok', sobra: 'Sobra' };
+  const PALETTE = ['#d6f26b', '#b9b2f6', '#ffd29d', '#a8e6cf', '#ffb3c7', '#9bd3ff', '#e0c3fc', '#fff0a6'];
+  const HOUR_START = 6;   // el calendario muestra de 06:00 a 24:00
+  const HOUR_END = 24;
+  const HOUR_PX = 44;
+  const SNAP = 15;
   let week = null;
   let sched = null;
+  let drag = null;
+
+  const isDesktop = () => window.matchMedia('(min-width: 900px)').matches;
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const toHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const yOf = (min) => (min - HOUR_START * 60) / 60 * HOUR_PX;
+  const colorOf = (userId) => {
+    const i = sched.staff.findIndex((p) => p.id === userId);
+    return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
+  };
 
   async function loadSchedule(weekParam) {
     try {
@@ -185,44 +201,136 @@
     loadSchedule(d.toISOString().slice(0, 10));
   }
 
+  // Asigna carriles a los turnos que se cruzan, como en un calendario
+  function laneLayout(entries) {
+    const sorted = [...entries].sort((x, y) => toMin(x.start) - toMin(y.start));
+    const laneEnds = [];
+    const out = [];
+    for (const e of sorted) {
+      let lane = laneEnds.findIndex((end) => end <= toMin(e.start));
+      if (lane < 0) { lane = laneEnds.length; laneEnds.push(0); }
+      laneEnds[lane] = toMin(e.end);
+      out.push({ e, lane });
+    }
+    return { items: out, lanes: Math.max(1, laneEnds.length) };
+  }
+
   function renderSchedule() {
     const days = sched.days;
     const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     $('#week-label').textContent = `${fmt(days[0])} – ${fmt(days[6])}`;
     $('#min-staff').value = sched.minStaff;
+    document.documentElement.style.setProperty('--hour-px', `${HOUR_PX}px`);
+    document.documentElement.style.setProperty('--cal-h', `${(HOUR_END - HOUR_START) * HOUR_PX}px`);
+
+    $('#legend').innerHTML = sched.staff.map((p) => `<span style="--c:${colorOf(p.id)}">${esc(p.name)}</span>`).join('');
+    let head = '<div class="cal-corner"></div>';
+    days.forEach((d, i) => {
+      const s = sched.summary[i];
+      head += `<div class="cal-head">${DAY_NAMES[i]} ${fmt(d)}<span class="small"><span class="sched-status ${s.status}">${s.people} · ${STATUS_TEXT[s.status]}</span></span></div>`;
+    });
+    let times = '<div class="cal-times">';
+    for (let h = HOUR_START; h <= HOUR_END; h++) times += `<span style="top:${(h - HOUR_START) * HOUR_PX}px">${String(h).padStart(2, '0')}:00</span>`;
+    times += '</div>';
+    let cols = '';
+    days.forEach((d) => {
+      const dayEntries = sched.entries.filter((e) => e.day === d);
+      const { items, lanes } = laneLayout(dayEntries);
+      const evs = items.map(({ e, lane }) => {
+        const top = yOf(toMin(e.start));
+        const h = yOf(toMin(e.end)) - top;
+        const w = 100 / lanes;
+        const name = sched.staff.find((p) => p.id === e.userId)?.name || '';
+        return `<button class="cal-ev" data-ev="${esc(e.id)}" style="top:${top}px;height:${h}px;left:calc(${lane * w}% + 3px);width:calc(${w}% - 6px);background:${colorOf(e.userId)}">
+          <strong>${esc(name)}</strong>${e.start}–${e.end}</button>`;
+      }).join('');
+      cols += `<div class="cal-day" data-day="${d}">${evs}</div>`;
+    });
+    $('#cal').innerHTML = head + times + cols;
     $('#min-staff').disabled = !sched.canManage;
     $('#min-save').hidden = !sched.canManage;
-
-    const head = `<thead><tr><th>Persona</th>${days.map((d, i) => `<th>${DAY_NAMES[i]}<div class="small muted">${fmt(d)}</div></th>`).join('')}</tr></thead>`;
-    const rows = sched.staff.map((p) => `
-      <tr>
-        <td><strong>${esc(p.name)}</strong><div class="small muted">${p.role === 'leader' ? 'Líder' : 'Barista'}</div></td>
-        ${days.map((d) => {
-          const e = sched.entries.find((x) => x.userId === p.id && x.day === d);
-          const label = e ? `${e.start}–${e.end}` : '—';
-          return `<td><button class="sched-cell ${e ? 'set' : ''}" data-sched-user="${esc(p.id)}" data-sched-day="${d}" ${sched.canManage ? '' : 'disabled'}>${label}</button></td>`;
-        }).join('')}
-      </tr>`).join('');
-    const foot = `
-      <tr><td><strong>Personal</strong></td>
-        ${sched.summary.map((s) => `<td><span class="sched-status ${s.status}">${s.people} · ${STATUS_TEXT[s.status]}</span></td>`).join('')}
-      </tr>`;
-    $('#sched-table').innerHTML = `${head}<tbody>${rows || '<tr><td colspan="8" class="empty">No hay personal asignado.</td></tr>'}${foot}</tbody>`;
   }
 
-  function editShift(userId, day) {
-    const person = sched.staff.find((p) => p.id === userId);
-    const e = sched.entries.find((x) => x.userId === userId && x.day === day);
-    modal(`${person?.name || ''} · ${day}`, `
-      <label class="field"><span>Entrada</span><input class="input" type="time" name="start" required value="${esc(e?.start || '09:00')}"></label>
-      <label class="field"><span>Salida</span><input class="input" type="time" name="end" required value="${esc(e?.end || '17:00')}"></label>
-      <label class="field"><span><input type="checkbox" name="libre"> Libre ese día</span></label>`, async (fd) => {
-      if (fd.get('libre')) {
-        await api('PUT', '/api/mi-tienda/horarios', { day, userId, clear: true });
+  // Convierte la posición vertical en hora, redondeada a 15 minutos
+  function minuteAt(column, clientY) {
+    const rect = column.getBoundingClientRect();
+    const raw = (clientY - rect.top) / HOUR_PX * 60 + HOUR_START * 60;
+    const snapped = Math.round(raw / SNAP) * SNAP;
+    return Math.min(HOUR_END * 60, Math.max(HOUR_START * 60, snapped));
+  }
+
+  function startDrag(e) {
+    if (!sched || !sched.canManage) return;
+    const col = e.target.closest('.cal-day');
+    if (!col || e.target.closest('.cal-ev') || e.button !== 0) return;
+    const m = minuteAt(col, e.clientY);
+    drag = { col, day: col.dataset.day, anchor: m, from: m, to: m, preview: document.createElement('div') };
+    drag.preview.className = 'cal-preview';
+    col.appendChild(drag.preview);
+    updatePreview();
+    e.preventDefault();
+  }
+
+  function updatePreview() {
+    const lo = Math.min(drag.from, drag.to);
+    const hi = Math.max(drag.from, drag.to, lo + SNAP);
+    drag.preview.style.top = `${yOf(lo)}px`;
+    drag.preview.style.height = `${yOf(hi) - yOf(lo)}px`;
+  }
+
+  function moveDrag(e) {
+    if (!drag) return;
+    drag.to = minuteAt(drag.col, e.clientY);
+    updatePreview();
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    d.preview.remove();
+    let start = Math.min(d.from, d.to);
+    let end = Math.max(d.from, d.to);
+    if (end - start < SNAP) end = Math.min(HOUR_END * 60, start + 60); // un clic crea un turno de 1 hora
+    if (start === end) return;
+    createShift(d.day, toHHMM(start), toHHMM(end));
+  }
+
+  function staffOptions(selected) {
+    return sched.staff.map((p) => `<option value="${esc(p.id)}" ${p.id === selected ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  }
+
+  function createShift(day, start, end) {
+    modal(`Nuevo turno · ${day}`, `
+      <label class="field"><span>Persona</span><select class="select" name="userId" required>${staffOptions(null)}</select></label>
+      <div class="grid-2 tight">
+        <label class="field"><span>Entrada</span><input class="input" type="time" step="900" name="start" required value="${start}"></label>
+        <label class="field"><span>Salida</span><input class="input" type="time" step="900" name="end" required value="${end}"></label>
+      </div>
+      <p class="small muted">Máximo 8 horas por bloque y 8 horas seguidas.</p>`, async (fd) => {
+      await api('POST', '/api/mi-tienda/horarios', { day, userId: fd.get('userId'), start: fd.get('start'), end: fd.get('end') });
+      toast('Turno creado');
+      await loadSchedule(week);
+    }, 'Crear turno');
+  }
+
+  function editShift(id) {
+    const e = sched.entries.find((x) => x.id === id);
+    if (!e) return;
+    const person = sched.staff.find((p) => p.id === e.userId);
+    modal(`${person?.name || ''} · ${e.day}`, `
+      <div class="grid-2 tight">
+        <label class="field"><span>Entrada</span><input class="input" type="time" step="900" name="start" required value="${e.start}"></label>
+        <label class="field"><span>Salida</span><input class="input" type="time" step="900" name="end" required value="${e.end}"></label>
+      </div>
+      <label class="field"><span><input type="checkbox" name="borrar"> Quitar este turno</span></label>`, async (fd) => {
+      if (fd.get('borrar')) {
+        await api('DELETE', `/api/mi-tienda/horarios/${encodeURIComponent(id)}`);
+        toast('Turno quitado');
       } else {
-        await api('PUT', '/api/mi-tienda/horarios', { day, userId, start: fd.get('start'), end: fd.get('end') });
+        await api('PUT', `/api/mi-tienda/horarios/${encodeURIComponent(id)}`, { start: fd.get('start'), end: fd.get('end') });
+        toast('Turno actualizado');
       }
-      toast('Horario guardado');
       await loadSchedule(week);
     }, 'Guardar');
   }
@@ -270,10 +378,14 @@
     $('#week-prev').addEventListener('click', () => shiftWeek(-1));
     $('#week-next').addEventListener('click', () => shiftWeek(1));
     $('#min-save').addEventListener('click', saveMinStaff);
-    $('#sched-table').addEventListener('click', (e) => {
-      const c = e.target.closest('[data-sched-user]');
-      if (c && sched.canManage) editShift(c.dataset.schedUser, c.dataset.schedDay);
+    const cal = $('#cal');
+    cal.addEventListener('mousedown', startDrag);
+    cal.addEventListener('click', (e) => {
+      const ev = e.target.closest('[data-ev]');
+      if (ev && sched.canManage) editShift(ev.dataset.ev);
     });
+    window.addEventListener('mousemove', moveDrag);
+    window.addEventListener('mouseup', endDrag);
     $('#new-staff').addEventListener('click', newStaff);
     $('#staff-list').addEventListener('click', (e) => {
       const ed = e.target.closest('[data-edit-staff]');
@@ -283,8 +395,16 @@
     });
     $('#logout').addEventListener('click', App.signOut);
 
+    // Horarios y personal: solo el líder, en computadora. Los baristas usan pedidos y apertura desde el celular.
+    const deskLeader = me.role === 'leader' && isDesktop();
+    for (const t of ['horarios', 'personal']) {
+      const btn = document.querySelector(`#tabs [data-tab="${t}"]`);
+      btn.hidden = !deskLeader;
+    }
+    document.getElementById('tabs').style.gridTemplateColumns = deskLeader ? 'repeat(4, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))';
     const initial = new URL(location.href).searchParams.get('tab');
-    showTab(['pedidos', 'apertura', 'horarios', 'personal'].includes(initial) ? initial : 'pedidos');
+    const allowed = deskLeader ? ['pedidos', 'apertura', 'horarios', 'personal'] : ['pedidos', 'apertura'];
+    showTab(allowed.includes(initial) ? initial : 'pedidos');
   }
 
   init();
