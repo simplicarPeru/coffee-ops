@@ -110,6 +110,10 @@
     return `
       <label class="field"><span>Nombre de la tienda</span><input class="input" name="name" required maxlength="60" value="${esc(store?.name || '')}"></label>
       <label class="field"><span>Hora de apertura</span><input class="input" type="time" name="openBy" required value="${esc(store?.openBy || d.default_open_by || '07:00')}"></label>
+      <fieldset class="field" style="border:0;padding:0;margin:0"><legend class="small muted">Días de entrega de almacén</legend>
+        <div class="controls" style="gap:12px">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((n, i) => `
+          <label><input type="checkbox" name="supplyDays" value="${i + 1}" ${(store?.supplyDays || [1]).includes(i + 1) ? 'checked' : ''}> ${n}</label>`).join('')}</div>
+      </fieldset>
       <div class="field"><span>Ubicación de la tienda (para verificar la entrada)</span>
         <div class="controls" style="gap:8px">
           <input class="input" name="lat" inputmode="decimal" placeholder="Latitud" value="${esc(store?.lat ?? '')}" style="flex:1;min-width:120px">
@@ -138,6 +142,7 @@
       radius: num(fd.get('radius')) ?? 150,
       leaderId: fd.get('leaderId') || null,
       baristaIds: fd.getAll('baristaIds'),
+      supplyDays: fd.getAll('supplyDays').map(Number),
     };
   }
 

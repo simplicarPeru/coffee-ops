@@ -409,7 +409,12 @@ function validateStoreInput(ctx, body, selfId) {
       return { error: `Alguna persona ya está asignada a ${other.name}` };
     }
   }
-  return { data: { name, openBy, lat, lng, radius, leaderId, baristaIds } };
+  // Días de entrega de almacén: 1 = lunes ... 7 = domingo
+  const supplyDays = Array.isArray(body.supplyDays) ? [...new Set(body.supplyDays.map(Number))].sort() : [1];
+  if (!supplyDays.length || supplyDays.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) {
+    return { error: 'Elige al menos un día de entrega' };
+  }
+  return { data: { name, openBy, lat, lng, radius, leaderId, baristaIds, supplyDays } };
 }
 
 function storeOut(ctx, s) {
@@ -423,6 +428,7 @@ function storeOut(ctx, s) {
     leaderId: s.leaderId,
     leader: ctx.users.find((u) => u.id === s.leaderId)?.name || null,
     baristaIds: s.baristaIds,
+    supplyDays: s.supplyDays || [1],
     baristas: s.baristaIds.map((id) => ctx.users.find((u) => u.id === id)).filter(Boolean).map((u) => ({ id: u.id, name: u.name })),
   };
 }
@@ -617,6 +623,7 @@ app.patch('/api/stores/:id', auth, requireRoles('admin'), wrap(async (req, res) 
     radius: b.radius ?? store.radius ?? DEFAULT_RADIUS,
     leaderId: b.leaderId !== undefined ? b.leaderId : store.leaderId,
     baristaIds: b.baristaIds ?? store.baristaIds,
+    supplyDays: b.supplyDays ?? store.supplyDays,
   };
   const v = validateStoreInput(ctx, merged, store.id);
   if (v.error) return res.status(400).json({ error: v.error });
@@ -1669,6 +1676,71 @@ app.patch('/api/orders/:id/status', auth, requireRoles('admin', 'tostaduria', 'c
     });
   }
   res.json({ ok: true });
+}));
+
+// Semana de almacén: por tienda, lo que debe entregar en cada día de entrega, y el acumulado para preparar
+const isoWeekday = (dateStr) => ((new Date(`${dateStr}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+const WEEKDAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+app.get('/api/logistics/semana', auth, requireRoles('admin', 'administrativo', 'tostaduria'), wrap(async (req, res) => {
+  const monday = validWeekParam(req.query.week);
+  const days = weekDays(monday);
+  const [orders, ctx, products] = await Promise.all([
+    listOrders({ from: days[0], to: days[6], source: 'tienda', excludeStatus: ['cancelado'] }),
+    loadContext({ from: days[0], to: days[6] }),
+    listProducts(),
+  ]);
+
+  const unitOf = (name) => products.find((p) => normName(p.name) === normName(name))?.unit || 'unidad';
+  const accumulated = new Map();
+  const stores = ctx.stores.map((st) => {
+    const storeOrders = orders.filter((o) => o.storeId === st.id);
+    const scheduled = days.filter((d) => (st.supplyDays || [1]).includes(isoWeekday(d)));
+    const deliveries = scheduled.map((date) => {
+      const dayOrders = storeOrders.filter((o) => o.deliveryDate === date);
+      return {
+        date,
+        weekday: WEEKDAY_NAMES[isoWeekday(date) - 1],
+        orders: dayOrders.map((o) => ({
+          id: o.id,
+          status: o.status,
+          notes: o.notes || '',
+          items: o.items.map((it) => ({ product: it.product, qty: it.qty })),
+        })),
+        missing: dayOrders.length === 0,
+      };
+    });
+    for (const o of storeOrders) {
+      for (const it of o.items) {
+        const key = normName(it.product);
+        if (!accumulated.has(key)) accumulated.set(key, { product: it.product, unit: unitOf(it.product), qty: 0, byStore: new Map() });
+        const row = accumulated.get(key);
+        row.qty += it.qty;
+        row.byStore.set(st.name, (row.byStore.get(st.name) || 0) + it.qty);
+      }
+    }
+    return {
+      id: st.id,
+      name: st.name,
+      supplyDays: (st.supplyDays || [1]).map((d) => WEEKDAY_NAMES[d - 1]),
+      deliveries,
+      pending: deliveries.filter((d) => d.orders.some((o) => o.status !== 'entregado')).length,
+    };
+  });
+
+  res.json({
+    weekStart: monday,
+    days,
+    stores,
+    accumulated: [...accumulated.values()]
+      .map((r) => ({ product: r.product, unit: r.unit, qty: r.qty, byStore: [...r.byStore].map(([store, qty]) => ({ store, qty })) }))
+      .sort((a, b) => a.product.localeCompare(b.product)),
+    counts: {
+      deliveries: stores.reduce((n, s) => n + s.deliveries.length, 0),
+      missing: stores.reduce((n, s) => n + s.deliveries.filter((d) => d.missing).length, 0),
+      pending: stores.reduce((n, s) => n + s.pending, 0),
+    },
+  });
 }));
 
 // Checklist de carga para la camioneta: productos totales y paradas de un día, en orden de ventana

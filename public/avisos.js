@@ -26,12 +26,12 @@
   function show(name) {
     tab = name;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-    for (const t of ['avisos', 'solicitudes', 'consolidado', 'carga']) $(`#tab-${t}`).hidden = t !== name;
+    for (const t of ['avisos', 'solicitudes', 'consolidado', 'carga', 'semana']) $(`#tab-${t}`).hidden = t !== name;
     $('#read-all').hidden = name !== 'avisos';
     const url = new URL(location.href);
     url.searchParams.set('tab', name);
     history.replaceState(null, '', url);
-    ({ avisos: loadNotifications, solicitudes: loadRequests, consolidado: loadConsolidated, carga: loadCarga })[name]();
+    ({ avisos: loadNotifications, solicitudes: loadRequests, consolidado: loadConsolidated, carga: loadCarga, semana: loadSemana })[name]();
   }
 
   function updateBadge(unread) {
@@ -245,6 +245,75 @@
     });
   }
 
+  // ---------- Semana de entregas ----------
+  let semWeek = null;
+  let semBound = false;
+  const SEM_STATUS = { pendiente: 'Pendiente', preparando: 'Preparando', en_ruta: 'En ruta', entregado: 'Entregado', cancelado: 'Cancelado' };
+
+  async function loadSemana() {
+    if (!semBound) bindSemana();
+    try {
+      const d = await api('GET', `/api/logistics/semana${semWeek ? `?week=${encodeURIComponent(semWeek)}` : ''}`);
+      setError('');
+      semWeek = d.weekStart;
+      const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      $('#sem-label').textContent = `${fmt(d.days[0])} – ${fmt(d.days[6])}`;
+      $('#subtitle').textContent = `${d.counts.deliveries} entrega(s) programadas · ${d.counts.missing} sin pedido`;
+      $('#sem-kpis').innerHTML = `
+        <div class="card kpi"><div class="label">Entregas programadas</div><div class="value">${d.counts.deliveries}</div><div class="detail">esta semana</div></div>
+        <div class="card kpi ${d.counts.missing ? 'alert' : ''}"><div class="label">Sin pedido</div><div class="value">${d.counts.missing}</div><div class="detail">día de entrega sin pedido</div></div>
+        <div class="card kpi"><div class="label">Pendientes de entregar</div><div class="value">${d.counts.pending}</div><div class="detail">pedidos sin marcar entregados</div></div>`;
+      $('#sem-acc').innerHTML = d.accumulated.map((r) => `
+        <div class="list-item">
+          <div><strong>${esc(r.product)}</strong><div class="small muted">${r.byStore.map((b) => `${esc(b.store)}: ${b.qty}`).join(' · ')}</div></div>
+          <div class="small">${r.qty} ${esc(r.unit)}</div>
+        </div>`).join('') || '<p class="empty">Ningún pedido de tiendas esta semana.</p>';
+      $('#sem-stores').innerHTML = d.stores.map((st) => `
+        <article class="card carga-stop">
+          <div class="carga-head">
+            <strong>${esc(st.name)}</strong>
+            <span class="small muted">${st.supplyDays.map(esc).join(' y ')}</span>
+          </div>
+          ${st.deliveries.map((dv) => `
+            <div class="sem-day ${dv.missing ? 'missing' : ''}">
+              <div class="small"><strong>${esc(dv.weekday)} ${fmt(dv.date)}</strong>
+                ${dv.missing ? '<span class="pill pending">Sin pedido</span>' : ''}</div>
+              ${dv.orders.map((o) => `
+                <div class="sem-order">
+                  <ul class="carga-items">${o.items.map((i) => `<li>${i.qty} × ${esc(i.product)}</li>`).join('')}</ul>
+                  ${o.notes ? `<div class="small"><em>${esc(o.notes)}</em></div>` : ''}
+                  <label class="check-row"><input type="checkbox" data-sem-order="${esc(o.id)}" ${o.status === 'entregado' ? 'checked' : ''}> Entregado · <span class="muted">${esc(SEM_STATUS[o.status] || o.status)}</span></label>
+                </div>`).join('')}
+            </div>`).join('')}
+        </article>`).join('') || '<p class="empty">No hay tiendas configuradas.</p>';
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function bindSemana() {
+    semBound = true;
+    const move = (dir) => {
+      const base = new Date(`${semWeek}T12:00:00Z`);
+      base.setUTCDate(base.getUTCDate() + 7 * dir);
+      semWeek = base.toISOString().slice(0, 10);
+      loadSemana();
+    };
+    $('#sem-prev').addEventListener('click', () => move(-1));
+    $('#sem-next').addEventListener('click', () => move(1));
+    $('#sem-stores').addEventListener('change', async (e) => {
+      const box = e.target.closest('[data-sem-order]');
+      if (!box) return;
+      try {
+        await api('PATCH', `/api/orders/${encodeURIComponent(box.dataset.semOrder)}/status`, { status: box.checked ? 'entregado' : 'en_ruta' });
+        toast(box.checked ? 'Entrega marcada' : 'Entrega desmarcada');
+      } catch (err) {
+        toast(err.message);
+      }
+      loadSemana();
+    });
+  }
+
   // ---------- Arranque ----------
   async function init() {
     const wanted = new URL(location.href).searchParams.get('tab') || 'avisos';
@@ -275,7 +344,7 @@
     $('#from').addEventListener('change', loadConsolidated);
     $('#to').addEventListener('change', loadConsolidated);
 
-    show(['avisos', 'solicitudes', 'consolidado', 'carga'].includes(wanted) ? wanted : 'avisos');
+    show(['avisos', 'solicitudes', 'consolidado', 'carga', 'semana'].includes(wanted) ? wanted : 'avisos');
 
     setInterval(() => {
       if (document.visibilityState !== 'visible') return;

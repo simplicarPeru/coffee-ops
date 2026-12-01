@@ -31,6 +31,7 @@
         <button data-tab="solicitudes">Solicitudes</button>
         <button data-tab="consolidado">Consolidado</button>
         <button data-tab="carga">Carga de camioneta</button>
+        <button data-tab="semana">Semana de entregas</button>
       </nav>
 
       <!-- Avisos -->
@@ -51,6 +52,26 @@
 
         <div class="card" style="margin-top:14px">
           <div class="table-wrap"><table class="data" id="requests-table"></table></div>
+        </div>
+      </section>
+
+      <!-- Semana de entregas: acumulado para almacén y checklist por tienda -->
+      <section id="tab-semana" hidden>
+        <div class="controls" style="margin-bottom:14px">
+          <button class="btn ghost small" id="sem-prev" aria-label="Semana anterior">‹</button>
+          <span class="small" id="sem-label"></span>
+          <button class="btn ghost small" id="sem-next" aria-label="Semana siguiente">›</button>
+        </div>
+        <div class="kpi-grid" id="sem-kpis"></div>
+        <div class="grid-2">
+          <section class="card row-card" style="align-self:start">
+            <header><h3>Almacén · acumulado</h3><span class="small muted">lo que hay que preparar</span></header>
+            <div id="sem-acc"></div>
+          </section>
+          <section class="card row-card" style="align-self:start">
+            <header><h3>Entregas por tienda</h3><span class="small muted">una vez a la semana, Dasso dos</span></header>
+            <div class="stack" id="sem-stores"></div>
+          </section>
         </div>
       </section>
 

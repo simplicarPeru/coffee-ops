@@ -270,6 +270,8 @@ alter table platform_settings enable row level security;
 
 -- Mi tienda · horarios semanales (una fila por persona y día; sin fila = libre)
 alter table stores add column if not exists min_staff integer not null default 2;
+-- Días de entrega de almacén por tienda (1 = lunes ... 7 = domingo)
+alter table stores add column if not exists supply_days integer[] not null default '{1}';
 
 create table if not exists schedules (
   id text primary key,
