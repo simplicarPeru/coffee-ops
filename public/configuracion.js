@@ -5,7 +5,7 @@
   const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y logística', leader: 'Líder', barista: 'Barista' };
   const FIELD_LABEL = { text: 'Texto', number: 'Número', date: 'Fecha', select: 'Lista' };
   const KIND_LABEL = { open: 'Abierta', won: 'Ganada', lost: 'Perdida' };
-  const TABS = ['usuarios', 'tiendas', 'crm', 'catalogo', 'plataforma'];
+  const TABS = ['usuarios', 'tiendas', 'crm', 'catalogo', 'logistica', 'plataforma'];
 
   const MANDATORY_STAGE_IDS = ['oportunidad', 'rechazada', 'ganada'];
   let state = { users: [], stores: [], stages: [], fields: [], types: [], products: [], settings: {} };
@@ -32,7 +32,41 @@
     const url = new URL(location.href);
     url.searchParams.set('tab', tab);
     history.replaceState(null, '', url);
-    ({ usuarios: loadUsers, tiendas: loadStores, crm: loadCrm, catalogo: loadCatalog, plataforma: loadPlatform })[tab]();
+    ({ usuarios: loadUsers, tiendas: loadStores, crm: loadCrm, catalogo: loadCatalog, logistica: loadLogistica, plataforma: loadPlatform })[tab]();
+  }
+
+  // ---------- Logística: días de entrega por tienda ----------
+  const DAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+  async function loadLogistica() {
+    await go(async () => {
+      const d = await api('GET', '/api/stores');
+      state.logStores = d.stores;
+      $('#logistica-table').innerHTML = `
+        <thead><tr><th>Tienda</th>${DAY_SHORT.map((n) => `<th class="num">${n}</th>`).join('')}<th></th></tr></thead>
+        <tbody>${d.stores.map((s) => `
+          <tr data-log-store="${esc(s.id)}">
+            <td><strong>${esc(s.name)}</strong></td>
+            ${DAY_SHORT.map((n, i) => `<td class="num"><input type="checkbox" data-log-day="${i + 1}" ${(s.supplyDays || [1]).includes(i + 1) ? 'checked' : ''} aria-label="${esc(n)} para ${esc(s.name)}"></td>`).join('')}
+            <td class="num"><button class="btn ghost small" data-log-save="${esc(s.id)}">Guardar</button></td>
+          </tr>`).join('') || '<tr><td colspan="9" class="empty">No hay tiendas.</td></tr>'}</tbody>`;
+    });
+  }
+
+  function bindLogistica() {
+    $('#logistica-table').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-log-save]');
+      if (!b) return;
+      const row = b.closest('[data-log-store]');
+      const supplyDays = [...row.querySelectorAll('[data-log-day]')].filter((c) => c.checked).map((c) => Number(c.dataset.logDay));
+      try {
+        await api('PATCH', `/api/stores/${encodeURIComponent(b.dataset.logSave)}`, { supplyDays });
+        toast('Días de entrega guardados');
+        loadLogistica();
+      } catch (err) {
+        toast(err.message);
+      }
+    });
   }
 
   // ---------- Usuarios ----------
@@ -405,6 +439,7 @@
       if (b) editStore(state.stores.find((s) => s.id === b.dataset.editStore));
     });
     $('#new-stage').addEventListener('click', () => editStage(null));
+    bindLogistica();
     $('#stages-table').addEventListener('click', (e) => {
       const b = e.target.closest('[data-edit-stage]');
       if (b) editStage(state.stages.find((s) => s.id === b.dataset.editStage));
