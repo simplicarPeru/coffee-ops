@@ -1,4 +1,4 @@
-# Operación de tiendas
+# Neira OS
 
 Seguimiento diario de las tiendas en tres momentos: **Apertura**, **Mediodía** y **Cierre**.
 Cada acción queda registrada como evento con hora, y la apertura pasa por aprobación del rol administrativo.

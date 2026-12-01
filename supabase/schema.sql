@@ -1,4 +1,4 @@
--- Operación de tiendas: esquema de base de datos (PostgreSQL / Supabase)
+-- Neira OS: esquema de base de datos (PostgreSQL / Supabase)
 -- Se puede ejecutar varias veces sin romper nada.
 
 create table if not exists users (
