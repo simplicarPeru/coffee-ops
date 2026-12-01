@@ -350,6 +350,99 @@
     }, 'Guardar');
   }
 
+  // Mover un turno arrastrándolo: a otro día (columna) y a otra hora, en tramos de 15 minutos
+  let evMove = null;
+  let suppressEvClick = false;
+
+  function startEvMove(e) {
+    const el = e.target.closest('.cal-ev');
+    if (!el || !sched || !sched.canManage || e.button !== 0) return;
+    const entry = sched.entries.find((x) => x.id === el.dataset.ev);
+    if (!entry) return;
+    evMove = {
+      id: entry.id, el, x0: e.clientX, y0: e.clientY, moved: false,
+      day: entry.day, start: toMin(entry.start), end: toMin(entry.end),
+      newDay: entry.day, newStart: toMin(entry.start), newEnd: toMin(entry.end),
+    };
+    window.addEventListener('mousemove', moveEvMove);
+    window.addEventListener('mouseup', endEvMove);
+  }
+
+  function moveEvMove(e) {
+    if (!evMove) return;
+    if (!evMove.moved) {
+      if (Math.abs(e.clientX - evMove.x0) + Math.abs(e.clientY - evMove.y0) < 6) return;
+      evMove.moved = true;
+      evMove.el.style.opacity = '0.7';
+      evMove.el.style.zIndex = '5';
+    }
+    const dur = evMove.end - evMove.start;
+    const deltaMin = Math.round(((e.clientY - evMove.y0) / HOUR_PX * 60) / SNAP) * SNAP;
+    const newStart = Math.min(HOUR_END * 60 - dur, Math.max(HOUR_START * 60, evMove.start + deltaMin));
+    const col = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.classList && n.classList.contains('cal-day'));
+    if (col && col.dataset.day !== evMove.newDay) {
+      evMove.newDay = col.dataset.day;
+      col.appendChild(evMove.el);
+      evMove.el.style.left = '3px';
+      evMove.el.style.width = 'calc(100% - 6px)';
+    }
+    evMove.newStart = newStart;
+    evMove.newEnd = newStart + dur;
+    evMove.el.style.top = `${yOf(newStart)}px`;
+  }
+
+  async function endEvMove() {
+    window.removeEventListener('mousemove', moveEvMove);
+    window.removeEventListener('mouseup', endEvMove);
+    const m = evMove;
+    evMove = null;
+    if (!m || !m.moved) return;
+    suppressEvClick = true;
+    const changed = m.newDay !== m.day || m.newStart !== m.start;
+    if (!changed) return loadSchedule(week);
+    try {
+      await api('PUT', `/api/mi-tienda/horarios/${encodeURIComponent(m.id)}`, {
+        day: m.newDay, start: toHHMM(m.newStart), end: toHHMM(m.newEnd),
+      });
+      toast('Turno movido');
+    } catch (err) {
+      toast(err.message);
+    }
+    await loadSchedule(week);
+  }
+
+  const addWeekDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+  // Plantilla: copiar los turnos de una semana anterior a la semana que se ve
+  function openCopyWeek() {
+    if (!sched) return;
+    const weeks = [];
+    for (let k = 1; k <= 8; k++) {
+      const d = new Date(`${sched.weekStart}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - 7 * k);
+      weeks.push(d.toISOString().slice(0, 10));
+    }
+    const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    modal('Copiar turnos a esta semana', `
+      <label class="field"><span>Copiar desde la semana del</span>
+        <select class="select" name="from" required>${weeks.map((w, i) => `<option value="${w}" ${i === 0 ? 'selected' : ''}>${fmt(w)} – ${fmt(addWeekDays(w, 6))}</option>`).join('')}</select></label>
+      <label class="field"><span><input type="checkbox" name="replace"> Reemplazar lo que ya hay en esta semana</span></label>
+      <p class="small muted">Se copian con las mismas personas y horas. Lo que no cumpla las reglas (8 horas) se omite y te lo mostramos.</p>`, async (fd) => {
+      const r = await api('POST', '/api/mi-tienda/horarios/copiar', {
+        from: fd.get('from'),
+        to: sched.weekStart,
+        replace: !!fd.get('replace'),
+      });
+      await loadSchedule(week);
+      if (r.skipped.length) {
+        const lines = r.skipped.map((x) => `<li>${esc(x.person)} · ${x.day} ${x.start}–${x.end}: ${esc(x.reason)}</li>`).join('');
+        modal(`${r.created} turno(s) copiados · ${r.skipped.length} omitido(s)`, `<ul class="carga-items">${lines}</ul>`, async () => {}, 'Entendido');
+      } else {
+        toast(`${r.created} turno(s) copiados`);
+      }
+    }, 'Copiar');
+  }
+
   async function saveMinStaff() {
     const n = Number($('#min-staff').value);
     try {
@@ -393,11 +486,14 @@
     $('#week-prev').addEventListener('click', () => shiftWeek(-1));
     $('#week-next').addEventListener('click', () => shiftWeek(1));
     $('#min-save').addEventListener('click', saveMinStaff);
+    $('#copy-week').addEventListener('click', openCopyWeek);
     $('#cal').addEventListener('mousedown', startDrag);
     $('#cal').addEventListener('click', (e) => {
+      if (suppressEvClick) { suppressEvClick = false; return; }
       const ev = e.target.closest('[data-ev]');
       if (ev && sched.canManage) editShift(ev.dataset.ev);
     });
+    $('#cal').addEventListener('mousedown', startEvMove);
     $('#view-switch').addEventListener('click', (e) => {
       const b = e.target.closest('[data-view]');
       if (!b) return;

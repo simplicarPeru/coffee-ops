@@ -23,7 +23,7 @@ import {
 import { seedDemo, clearDemo } from './lib/demo.js';
 import { timing } from './lib/db.js';
 import {
-  listWeekEntries, insertEntry, updateEntry, deleteEntry, userDayEntries, listAllStoresEntries, getMinStaff, setMinStaff,
+  listWeekEntries, insertEntry, updateEntry, deleteEntry, deleteRangeEntries, userDayEntries, listAllStoresEntries, getMinStaff, setMinStaff,
 } from './lib/schedule.js';
 import {
   listTypes, insertType, listProducts, insertProduct, updateProduct,
@@ -1619,11 +1619,44 @@ app.put('/api/mi-tienda/horarios/:id', auth, leaderOnly, myStore, wrap(async (re
   const current = (await listWeekEntries(store.id, '1970-01-01', '2999-12-31')).find((e) => e.id === req.params.id);
   if (!current) return res.status(404).json({ error: 'Turno no encontrado' });
   if (!TIME_OK(b.start) || !TIME_OK(b.end)) return res.status(400).json({ error: 'Las horas deben tener formato HH:MM' });
-  const existing = await userDayEntries(store.id, current.userId, current.day);
+  // Se puede cambiar el día (arrastrar a otra columna) además de las horas
+  const day = b.day === undefined ? current.day : String(b.day);
+  if (!DAY_OK(day)) return res.status(400).json({ error: 'Día no válido' });
+  const existing = await userDayEntries(store.id, current.userId, day);
   const problem = checkShift(existing, { id: current.id, start: b.start, end: b.end });
   if (problem) return res.status(400).json({ error: problem });
-  await updateEntry(current.id, store.id, b.start, b.end);
+  await updateEntry(current.id, store.id, b.start, b.end, day);
   res.json({ ok: true });
+}));
+
+// Plantilla: copia los turnos de una semana a otra. Lo que no cumple las reglas se omite y se informa.
+app.post('/api/mi-tienda/horarios/copiar', auth, leaderOnly, myStore, wrap(async (req, res) => {
+  const store = req.store;
+  if (!DAY_OK(req.body.from) || !DAY_OK(req.body.to)) return res.status(400).json({ error: 'Las semanas deben tener formato AAAA-MM-DD' });
+  const from = mondayOf(req.body.from);
+  const to = mondayOf(req.body.to);
+  if (from === to) return res.status(400).json({ error: 'Elige una semana distinta a la de destino' });
+  const offset = Math.round((new Date(`${to}T12:00:00Z`) - new Date(`${from}T12:00:00Z`)) / 86400000);
+  const source = await listWeekEntries(store.id, from, addDays(from, 6));
+  if (!source.length) return res.status(400).json({ error: 'La semana elegida no tiene turnos para copiar' });
+  const targetDays = weekDays(to);
+  if (req.body.replace) await deleteRangeEntries(store.id, targetDays[0], targetDays[6]);
+
+  const names = new Map((await listUsersByIds([...new Set(source.map((e) => e.userId))])).map((u) => [u.id, u.name]));
+  let created = 0;
+  const skipped = [];
+  for (const e of [...source].sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start))) {
+    const day = addDays(e.day, offset);
+    const existing = await userDayEntries(store.id, e.userId, day);
+    const problem = checkShift(existing, { start: e.start, end: e.end });
+    if (problem) {
+      skipped.push({ person: names.get(e.userId) || '', day, start: e.start, end: e.end, reason: problem });
+      continue;
+    }
+    await insertEntry({ id: uid(), storeId: store.id, userId: e.userId, day, start: e.start, end: e.end, createdBy: req.user.id });
+    created++;
+  }
+  res.json({ ok: true, created, skipped });
 }));
 
 app.delete('/api/mi-tienda/horarios/:id', auth, leaderOnly, myStore, wrap(async (req, res) => {
