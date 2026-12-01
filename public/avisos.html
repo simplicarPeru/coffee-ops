@@ -30,6 +30,7 @@
         <button data-tab="avisos">Avisos <span class="badge" id="badge" hidden>0</span></button>
         <button data-tab="solicitudes">Solicitudes</button>
         <button data-tab="consolidado">Consolidado</button>
+        <button data-tab="carga">Carga de camioneta</button>
       </nav>
 
       <!-- Avisos -->
@@ -50,6 +51,25 @@
 
         <div class="card" style="margin-top:14px">
           <div class="table-wrap"><table class="data" id="requests-table"></table></div>
+        </div>
+      </section>
+
+      <!-- Carga de camioneta: checklist del día -->
+      <section id="tab-carga" hidden>
+        <div class="controls" style="margin-bottom:14px">
+          <input class="input" type="date" id="carga-date" aria-label="Día de entrega">
+          <button class="btn ghost small" id="carga-hoy">Hoy</button>
+        </div>
+        <div class="kpi-grid" id="carga-kpis"></div>
+        <div class="grid-2">
+          <section class="card row-card" style="align-self:start">
+            <header><h3>Lo que se carga</h3><span class="small muted">total del día</span></header>
+            <div id="carga-totals"></div>
+          </section>
+          <section class="card row-card">
+            <header><h3>Paradas en orden</h3><span class="small muted">marca preparado y cargado</span></header>
+            <div class="stack" id="carga-stops"></div>
+          </section>
         </div>
       </section>
 

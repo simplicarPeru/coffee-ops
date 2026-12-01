@@ -1671,6 +1671,56 @@ app.patch('/api/orders/:id/status', auth, requireRoles('admin', 'tostaduria', 'c
   res.json({ ok: true });
 }));
 
+// Checklist de carga para la camioneta: productos totales y paradas de un día, en orden de ventana
+app.get('/api/logistics/carga', auth, requireRoles('admin', 'administrativo', 'tostaduria'), wrap(async (req, res) => {
+  const date = optDate(req.query.date) || lima().today;
+  if (date === 'bad') return res.status(400).json({ error: 'La fecha debe tener formato AAAA-MM-DD' });
+
+  const [orders, products] = await Promise.all([
+    listOrders({ from: date, to: date, excludeStatus: ['cancelado'] }),
+    listProducts(),
+  ]);
+
+  const totalsMap = new Map();
+  for (const o of orders) {
+    for (const it of o.items) {
+      const prod = products.find((p) => p.id === it.productId)
+        || products.find((p) => normName(p.name) === normName(it.product));
+      const key = prod ? `id:${prod.id}` : `nombre:${normName(it.product)}`;
+      if (!totalsMap.has(key)) totalsMap.set(key, { product: prod?.name || it.product, unit: prod?.unit || 'unidad', qty: 0 });
+      totalsMap.get(key).qty += it.qty;
+    }
+  }
+  const totals = [...totalsMap.values()].sort((a, b) => a.product.localeCompare(b.product));
+
+  const stops = orders
+    .map((o) => ({
+      id: o.id,
+      source: o.source,
+      customer: o.customer,
+      address: o.address || '',
+      phone: o.phone || '',
+      deliveryWindow: o.deliveryWindow || '',
+      notes: o.notes || '',
+      status: o.status,
+      items: o.items.map((it) => ({ product: it.product, qty: it.qty })),
+      preparado: ['preparando', 'en_ruta', 'entregado'].includes(o.status),
+      cargado: ['en_ruta', 'entregado'].includes(o.status),
+    }))
+    .sort((a, b) => (a.deliveryWindow || '~').localeCompare(b.deliveryWindow || '~') || a.customer.localeCompare(b.customer));
+
+  res.json({
+    date,
+    totals,
+    stops,
+    counts: {
+      stops: stops.length,
+      preparados: stops.filter((s) => s.preparado).length,
+      cargados: stops.filter((s) => s.cargado).length,
+    },
+  });
+}));
+
 // Consolidado para tostar y despachar: qué producir y cuánto, por fecha de entrega
 app.get('/api/logistics/consolidated', auth, requireRoles('admin', 'administrativo', 'tostaduria'), wrap(async (req, res) => {
   const { today } = lima();

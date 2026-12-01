@@ -585,3 +585,11 @@ body.nav-hidden .main { padding-left: 64px; }
 .lock-card h2 { margin: 0; font-size: 20px; }
 .lock-card p { margin: 0 0 6px; font-size: 14px; }
 .lock-ico { font-size: 34px; }
+
+/* Carga de camioneta: paradas con casillas */
+.carga-stop { padding: 14px 16px; display: grid; gap: 6px; }
+.carga-stop.done { opacity: .75; }
+.carga-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.carga-items { margin: 2px 0; padding-left: 18px; font-size: 13.5px; }
+.carga-checks { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 4px; }
+.carga-checks .check-row { font-size: 13.5px; cursor: pointer; }

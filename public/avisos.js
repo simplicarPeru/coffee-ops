@@ -26,12 +26,12 @@
   function show(name) {
     tab = name;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-    for (const t of ['avisos', 'solicitudes', 'consolidado']) $(`#tab-${t}`).hidden = t !== name;
+    for (const t of ['avisos', 'solicitudes', 'consolidado', 'carga']) $(`#tab-${t}`).hidden = t !== name;
     $('#read-all').hidden = name !== 'avisos';
     const url = new URL(location.href);
     url.searchParams.set('tab', name);
     history.replaceState(null, '', url);
-    ({ avisos: loadNotifications, solicitudes: loadRequests, consolidado: loadConsolidated })[name]();
+    ({ avisos: loadNotifications, solicitudes: loadRequests, consolidado: loadConsolidated, carga: loadCarga })[name]();
   }
 
   function updateBadge(unread) {
@@ -177,6 +177,74 @@
     }
   }
 
+  // ---------- Carga de camioneta ----------
+  const CARGA_STATUS = { pendiente: 'Pendiente', preparando: 'Preparando', en_ruta: 'En ruta', entregado: 'Entregado', cancelado: 'Cancelado' };
+  let cargaBound = false;
+  let cargaDay = null;
+
+  async function loadCarga() {
+    if (!cargaBound) bindCarga();
+    try {
+      // Sin día elegido, el servidor decide "hoy" (hora de Lima)
+      const d = await api('GET', `/api/logistics/carga${cargaDay ? `?date=${encodeURIComponent(cargaDay)}` : ''}`);
+      cargaDay = d.date;
+      $('#carga-date').value = cargaDay;
+      setError('');
+      $('#subtitle').textContent = `${App.fmtDate(d.date)} · ${d.counts.stops} parada(s)`;
+      $('#carga-kpis').innerHTML = `
+        <div class="card kpi"><div class="label">Paradas</div><div class="value">${d.counts.stops}</div><div class="detail">pedidos del día</div></div>
+        <div class="card kpi"><div class="label">Preparados</div><div class="value">${d.counts.preparados}</div><div class="detail">de ${d.counts.stops}</div></div>
+        <div class="card kpi ${d.counts.cargados === d.counts.stops && d.counts.stops ? 'good' : ''}"><div class="label">Cargados</div><div class="value">${d.counts.cargados}</div><div class="detail">de ${d.counts.stops}</div></div>`;
+      $('#carga-totals').innerHTML = d.totals.map((t) => `
+        <div class="list-item"><div><strong>${esc(t.product)}</strong></div><div class="small">${t.qty} ${esc(t.unit)}</div></div>`).join('')
+        || '<p class="empty">No hay pedidos para este día.</p>';
+      $('#carga-stops').innerHTML = d.stops.map((s) => `
+        <article class="card carga-stop ${s.cargado ? 'done' : ''}">
+          <div class="carga-head">
+            <strong>${esc(s.customer)}</strong>
+            <span class="pill ${s.status === 'entregado' ? 'complete' : s.status === 'en_ruta' ? 'in_progress' : 'pending'}">${esc(CARGA_STATUS[s.status] || s.status)}</span>
+          </div>
+          <div class="small muted">${s.deliveryWindow ? `${esc(s.deliveryWindow)} · ` : ''}${esc(s.address || 'Sin dirección')}${s.phone ? ` · ${esc(s.phone)}` : ''}</div>
+          <ul class="carga-items">${s.items.map((i) => `<li>${i.qty} × ${esc(i.product)}</li>`).join('')}</ul>
+          ${s.notes ? `<div class="small"><em>${esc(s.notes)}</em></div>` : ''}
+          <div class="carga-checks">
+            <label class="check-row"><input type="checkbox" data-prep="${esc(s.id)}" ${s.preparado ? 'checked' : ''} ${s.status === 'entregado' ? 'disabled' : ''}> Preparado</label>
+            <label class="check-row"><input type="checkbox" data-carg="${esc(s.id)}" ${s.cargado ? 'checked' : ''} ${!s.preparado || s.status === 'entregado' ? 'disabled' : ''}> Cargado en la camioneta</label>
+          </div>
+        </article>`).join('') || '<p class="empty">No hay paradas para este día.</p>';
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function bindCarga() {
+    cargaBound = true;
+    $('#carga-date').addEventListener('change', (e) => {
+      cargaDay = e.target.value || null;
+      loadCarga();
+    });
+    $('#carga-hoy').addEventListener('click', () => {
+      cargaDay = null;
+      loadCarga();
+    });
+    $('#carga-stops').addEventListener('change', async (e) => {
+      const prep = e.target.closest('[data-prep]');
+      const carg = e.target.closest('[data-carg]');
+      try {
+        if (prep) {
+          // Preparado: pasa a Preparando; quitarlo vuelve a Pendiente (y también quita lo cargado)
+          await api('PATCH', `/api/orders/${encodeURIComponent(prep.dataset.prep)}/status`, { status: prep.checked ? 'preparando' : 'pendiente' });
+        } else if (carg) {
+          await api('PATCH', `/api/orders/${encodeURIComponent(carg.dataset.carg)}/status`, { status: carg.checked ? 'en_ruta' : 'preparando' });
+        }
+        toast(carg && carg.checked ? 'Pedido cargado' : 'Estado actualizado');
+      } catch (err) {
+        toast(err.message);
+      }
+      loadCarga();
+    });
+  }
+
   // ---------- Arranque ----------
   async function init() {
     const wanted = new URL(location.href).searchParams.get('tab') || 'avisos';
@@ -207,7 +275,7 @@
     $('#from').addEventListener('change', loadConsolidated);
     $('#to').addEventListener('change', loadConsolidated);
 
-    show(['avisos', 'solicitudes', 'consolidado'].includes(wanted) ? wanted : 'avisos');
+    show(['avisos', 'solicitudes', 'consolidado', 'carga'].includes(wanted) ? wanted : 'avisos');
 
     setInterval(() => {
       if (document.visibilityState !== 'visible') return;
