@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { STORES as SEED_STORES, MOMENTS, MOMENT_ORDER, TIMEZONE } from './config.js';
 import {
   loadContext, findStoreForUser, getSessionUser, createSession, deleteSession, deleteSessionsForUser,
-  insertUser, updateUser, insertStore, updateStore, countRows,
+  insertUser, updateUser, insertStore, updateStore, setSupplyDays, countRows,
   getCheckRow, saveCheck, getApproval, saveApproval, deleteApproval,
   insertEvents, listStoreEvents,
   findStoreRowForUser, listUsersByIds, findUserByUsername,
@@ -608,6 +608,22 @@ app.post('/api/stores', auth, requireRoles('admin'), wrap(async (req, res) => {
   await insertEvents([{ type: 'store.created', storeId: store.id, userId: req.user.id, userName: req.user.name, detail: { name: store.name } }]);
   const fresh = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
   res.status(201).json({ store: storeOut(fresh, fresh.stores.find((s) => s.id === store.id)) });
+}));
+
+app.get('/api/logistics/stores', auth, requireRoles('admin', 'administrativo', 'tostaduria'), wrap(async (req, res) => {
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  res.json({ stores: ctx.stores.map((s) => ({ id: s.id, name: s.name, supplyDays: s.supplyDays || [1] })) });
+}));
+
+app.patch('/api/logistics/stores/:id/supply-days', auth, requireRoles('admin', 'tostaduria'), wrap(async (req, res) => {
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  const store = ctx.stores.find((s) => s.id === req.params.id);
+  if (!store) return res.status(404).json({ error: 'Tienda no encontrada' });
+  const v = validateStoreInput(ctx, { ...store, supplyDays: req.body.supplyDays }, store.id);
+  if (v.error) return res.status(400).json({ error: v.error });
+  await setSupplyDays(store.id, v.data.supplyDays);
+  await insertEvents([{ type: 'store.supply_days', storeId: store.id, userId: req.user.id, userName: req.user.name, detail: { supplyDays: v.data.supplyDays } }]);
+  res.json({ ok: true, supplyDays: v.data.supplyDays });
 }));
 
 app.patch('/api/stores/:id', auth, requireRoles('admin'), wrap(async (req, res) => {

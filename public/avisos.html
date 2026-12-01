@@ -32,6 +32,7 @@
         <button data-tab="consolidado">Consolidado</button>
         <button data-tab="carga">Carga de camioneta</button>
         <button data-tab="semana">Semana de entregas</button>
+        <button data-tab="dias">Días de entrega</button>
       </nav>
 
       <!-- Avisos -->
@@ -53,6 +54,13 @@
         <div class="card" style="margin-top:14px">
           <div class="table-wrap"><table class="data" id="requests-table"></table></div>
         </div>
+      </section>
+
+      <!-- Días de entrega por tienda -->
+      <section id="tab-dias" hidden>
+        <div class="toolbar"><h2>Días de entrega de almacén</h2></div>
+        <p class="hint" style="margin:-4px 0 12px">Cada tienda recibe entrega en los días marcados. Con esto se arma la semana de entregas.</p>
+        <div class="card"><div class="table-wrap"><table class="data" id="dias-table"></table></div></div>
       </section>
 
       <!-- Semana de entregas: acumulado para almacén y checklist por tienda -->

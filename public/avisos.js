@@ -26,12 +26,12 @@
   function show(name) {
     tab = name;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-    for (const t of ['avisos', 'solicitudes', 'consolidado', 'carga', 'semana']) $(`#tab-${t}`).hidden = t !== name;
+    for (const t of ['avisos', 'solicitudes', 'consolidado', 'carga', 'semana', 'dias']) $(`#tab-${t}`).hidden = t !== name;
     $('#read-all').hidden = name !== 'avisos';
     const url = new URL(location.href);
     url.searchParams.set('tab', name);
     history.replaceState(null, '', url);
-    ({ avisos: loadNotifications, solicitudes: loadRequests, consolidado: loadConsolidated, carga: loadCarga, semana: loadSemana })[name]();
+    ({ avisos: loadNotifications, solicitudes: loadRequests, consolidado: loadConsolidated, carga: loadCarga, semana: loadSemana, dias: loadDias })[name]();
   }
 
   function updateBadge(unread) {
@@ -245,6 +245,43 @@
     });
   }
 
+  // ---------- Días de entrega por tienda ----------
+  const DIAS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  let diasBound = false;
+
+  async function loadDias() {
+    if (!diasBound) {
+      diasBound = true;
+      $('#dias-table').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-dias-save]');
+        if (!b) return;
+        const row = b.closest('[data-dias-store]');
+        const supplyDays = [...row.querySelectorAll('[data-dias-day]')].filter((c) => c.checked).map((c) => Number(c.dataset.diasDay));
+        try {
+          await api('PATCH', `/api/logistics/stores/${encodeURIComponent(b.dataset.diasSave)}/supply-days`, { supplyDays });
+          toast('Días de entrega guardados');
+          loadDias();
+        } catch (err) {
+          toast(err.message);
+        }
+      });
+    }
+    try {
+      const d = await api('GET', '/api/logistics/stores');
+      setError('');
+      $('#dias-table').innerHTML = `
+        <thead><tr><th>Tienda</th>${DIAS_SHORT.map((n) => `<th class="num">${n}</th>`).join('')}<th></th></tr></thead>
+        <tbody>${d.stores.map((st) => `
+          <tr data-dias-store="${esc(st.id)}">
+            <td><strong>${esc(st.name)}</strong></td>
+            ${DIAS_SHORT.map((n, i) => `<td class="num"><input type="checkbox" data-dias-day="${i + 1}" ${(st.supplyDays || [1]).includes(i + 1) ? 'checked' : ''} aria-label="${esc(n)} para ${esc(st.name)}"></td>`).join('')}
+            <td class="num"><button class="btn ghost small" data-dias-save="${esc(st.id)}">Guardar</button></td>
+          </tr>`).join('') || '<tr><td colspan="9" class="empty">No hay tiendas.</td></tr>'}</tbody>`;
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   // ---------- Semana de entregas ----------
   let semWeek = null;
   let semBound = false;
@@ -344,7 +381,7 @@
     $('#from').addEventListener('change', loadConsolidated);
     $('#to').addEventListener('change', loadConsolidated);
 
-    show(['avisos', 'solicitudes', 'consolidado', 'carga', 'semana'].includes(wanted) ? wanted : 'avisos');
+    show(['avisos', 'solicitudes', 'consolidado', 'carga', 'semana', 'dias'].includes(wanted) ? wanted : 'avisos');
 
     setInterval(() => {
       if (document.visibilityState !== 'visible') return;
