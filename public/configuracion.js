@@ -2,7 +2,7 @@
   const $ = (sel) => document.querySelector(sel);
   const { api, esc, toast, modal } = App;
 
-  const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y logística', leader: 'Líder', barista: 'Barista' };
+  const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y logística', calidad: 'Calidad', leader: 'Líder', barista: 'Barista' };
   const FIELD_LABEL = { text: 'Texto', number: 'Número', date: 'Fecha', select: 'Lista' };
   const KIND_LABEL = { open: 'Abierta', won: 'Ganada', lost: 'Perdida' };
   const TABS = ['usuarios', 'tiendas', 'crm', 'catalogo', 'plataforma'];

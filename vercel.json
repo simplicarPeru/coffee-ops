@@ -10,6 +10,10 @@
       "destination": "/mitienda.html"
     },
     {
+      "source": "/calidad",
+      "destination": "/calidad.html"
+    },
+    {
       "source": "/comercial",
       "destination": "/comercial.html"
     },

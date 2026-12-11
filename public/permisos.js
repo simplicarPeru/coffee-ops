@@ -6,12 +6,13 @@ window.Perms = (() => {
     { path: '/tiendas/', roles: ['admin', 'administrativo'], prefix: true },
     { path: '/comercial', roles: ['admin', 'administrativo', 'comercial'] },
     { path: '/avisos', roles: ['admin', 'administrativo', 'tostaduria'] },
+    { path: '/calidad', roles: ['calidad', 'admin'] },
     { path: '/configuracion', roles: ['admin'] },
     { path: '/mitienda', roles: ['leader', 'barista'] },
     { path: '/tienda', roles: ['leader', 'barista'] },
   ];
-  const HOME = { admin: '/operaciones', administrativo: '/operaciones', comercial: '/comercial', tostaduria: '/avisos', leader: '/mitienda', barista: '/mitienda' };
-  const LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y almacén', leader: 'Líder de tienda', barista: 'Barista' };
+  const HOME = { admin: '/operaciones', administrativo: '/operaciones', comercial: '/comercial', tostaduria: '/avisos', calidad: '/calidad', leader: '/mitienda', barista: '/mitienda' };
+  const LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y almacén', calidad: 'Calidad', leader: 'Líder de tienda', barista: 'Barista' };
 
   function ruleFor(pathname) {
     return RULES.find((r) => (r.prefix ? pathname.startsWith(r.path) : pathname === r.path));

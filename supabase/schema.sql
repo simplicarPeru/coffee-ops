@@ -288,3 +288,24 @@ alter table schedules drop constraint if exists schedules_store_id_user_id_day_k
 create index if not exists schedules_store_day on schedules (store_id, day);
 
 alter table schedules enable row level security;
+
+-- Área de calidad: rol propio y auditorías por tienda
+alter table users drop constraint if exists users_role_check;
+alter table users add constraint users_role_check
+  check (role in ('admin', 'administrativo', 'comercial', 'tostaduria', 'calidad', 'leader', 'barista'));
+
+create table if not exists quality_audits (
+  id text primary key,
+  store_id text not null references stores(id) on delete cascade,
+  day date not null,
+  auditor_id text references users(id) on delete set null,
+  auditor_name text not null,
+  results jsonb not null default '{}'::jsonb,
+  percent numeric not null default 0,
+  observations integer not null default 0,
+  critical integer not null default 0,
+  notes text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists quality_audits_store_day on quality_audits (store_id, day);
+alter table quality_audits enable row level security;

@@ -22,6 +22,7 @@ import {
 } from './lib/settings.js';
 import { seedDemo, clearDemo } from './lib/demo.js';
 import { timing } from './lib/db.js';
+import { CHECKLIST, scoreAudit, validateResults, insertAudit, listAudits } from './lib/calidad.js';
 import {
   listWeekEntries, insertEntry, updateEntry, deleteEntry, deleteRangeEntries, userDayEntries, listAllStoresEntries, getMinStaff, setMinStaff,
 } from './lib/schedule.js';
@@ -42,7 +43,7 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const PIN_RE = /^\d{4,6}$/;
 const USERNAME_RE = /^[a-z0-9._-]{3,30}$/i;
 // admin: administración del sistema. administrativo: rol que aprueba aperturas (cualquier persona con ese rol).
-const ROLES = ['admin', 'administrativo', 'comercial', 'tostaduria', 'leader', 'barista'];
+const ROLES = ['admin', 'administrativo', 'comercial', 'tostaduria', 'calidad', 'leader', 'barista'];
 const ROLE_LABEL = { admin: 'Administrador', administrativo: 'Administrativo', comercial: 'Comercial', tostaduria: 'Tostaduría y logística', leader: 'Líder', barista: 'Barista' };
 const ALLOWED_MIME = {
   'image/jpeg': '.jpg',
@@ -498,6 +499,7 @@ app.get('/logistica', (req, res) => res.redirect(301, '/avisos'));
 app.get('/tiendas/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store-detail.html')));
 app.get('/operaciones', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/avisos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'avisos.html')));
+app.get('/calidad', (req, res) => res.sendFile(path.join(__dirname, 'public', 'calidad.html')));
 app.get('/configuracion', (req, res) => res.sendFile(path.join(__dirname, 'public', 'configuracion.html')));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 if (storageMode === 'local') app.use('/uploads', express.static(LOCAL_UPLOADS_DIR));
@@ -1397,6 +1399,46 @@ app.get('/api/stores/:id/supply-orders', auth, wrap(async (req, res) => {
   const isStaff = membersOf(ctx, store).some((u) => u.id === req.user.id);
   if (!isStaff && !['admin', 'administrativo'].includes(req.user.role)) return res.status(403).json({ error: 'Esta tienda no es tuya' });
   res.json(await attachPhotoUrls({ orders: await listOrders({ source: 'tienda', storeId: store.id }) }));
+}));
+
+// ---------- Calidad: auditorías de tienda ----------
+const CALIDAD = requireRoles('calidad', 'admin');
+
+app.get('/api/calidad/checklist', auth, CALIDAD, wrap(async (req, res) => {
+  res.json({ items: CHECKLIST });
+}));
+
+app.get('/api/calidad/stores', auth, CALIDAD, wrap(async (req, res) => {
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  res.json({ stores: ctx.stores.map((s) => ({ id: s.id, name: s.name })) });
+}));
+
+app.get('/api/calidad/audits', auth, CALIDAD, wrap(async (req, res) => {
+  const from = optDate(req.query.from);
+  const to = optDate(req.query.to);
+  if (from === 'bad' || to === 'bad') return res.status(400).json({ error: 'Las fechas deben tener formato AAAA-MM-DD' });
+  const storeId = req.query.store ? String(req.query.store) : undefined;
+  res.json({ audits: await listAudits({ storeId, from: from || undefined, to: to || undefined }) });
+}));
+
+app.post('/api/calidad/audits', auth, CALIDAD, wrap(async (req, res) => {
+  const b = req.body;
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  const store = ctx.stores.find((s) => s.id === b.storeId);
+  if (!store) return res.status(400).json({ error: 'Elige una tienda' });
+  const day = b.day ? String(b.day) : lima().today;
+  if (!DAY_OK(day)) return res.status(400).json({ error: 'La fecha debe tener formato AAAA-MM-DD' });
+  const err = validateResults(b.results);
+  if (err) return res.status(400).json({ error: err });
+  const score = scoreAudit(b.results);
+  const audit = {
+    id: uid(), storeId: store.id, day, auditorId: req.user.id, auditorName: req.user.name,
+    results: b.results, percent: score.percent, observations: score.observations, critical: score.critical,
+    notes: cleanText(b.notes, 1000),
+  };
+  await insertAudit(audit);
+  await insertEvents([{ type: 'quality.audit', storeId: store.id, date: day, userId: req.user.id, userName: req.user.name, detail: { id: audit.id, percent: score.percent, observations: score.observations, critical: score.critical } }]);
+  res.status(201).json({ ok: true, id: audit.id, percent: score.percent, observations: score.observations, critical: score.critical });
 }));
 
 // ---------- Mi tienda: líder y baristas ----------
