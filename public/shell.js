@@ -2,11 +2,11 @@
 window.Shell = (() => {
   const SECTIONS = [
     {
-      key: 'calidad',
-      title: 'Calidad',
-      roles: ['calidad', 'admin'],
+      key: 'checklists',
+      title: 'Checklists',
+      roles: ['admin', 'administrativo', 'calidad'],
       links: [
-        { id: 'calidad', label: 'Auditorías de calidad', href: '/calidad' },
+        { id: 'checklists', label: 'Checklists', href: '/checklists' },
       ],
     },
     {
@@ -69,7 +69,7 @@ window.Shell = (() => {
   };
   const icon = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[id] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
 
-  const HOME = { admin: '/operaciones', administrativo: '/operaciones', comercial: '/comercial', tostaduria: '/avisos', calidad: '/calidad' };
+  const HOME = { admin: '/operaciones', administrativo: '/operaciones', comercial: '/comercial', tostaduria: '/avisos', calidad: '/checklists?tab=ejecutar' };
 
   // Datos del usuario en caché de sesión del navegador (5 min) para no esperar /api/me en cada pantalla
   const ME_KEY = 'coffee-ops:me';

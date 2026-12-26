@@ -10,8 +10,8 @@
       "destination": "/mitienda.html"
     },
     {
-      "source": "/calidad",
-      "destination": "/calidad.html"
+      "source": "/checklists",
+      "destination": "/checklists.html"
     },
     {
       "source": "/comercial",
@@ -54,6 +54,11 @@
     {
       "source": "/tienda",
       "destination": "/mitienda?tab=apertura",
+      "permanent": false
+    },
+    {
+      "source": "/calidad",
+      "destination": "/checklists?tab=ejecutar&template=calidad-tienda",
       "permanent": false
     }
   ]

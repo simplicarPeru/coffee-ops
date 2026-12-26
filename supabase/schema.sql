@@ -309,3 +309,47 @@ create table if not exists quality_audits (
 );
 create index if not exists quality_audits_store_day on quality_audits (store_id, day);
 alter table quality_audits enable row level security;
+
+-- Checklists configurables: plantillas versionadas, versiones inmutables y registros llenados
+create table if not exists checklist_templates (
+  id text primary key,
+  name text not null,
+  description text not null default '',
+  status text not null default 'activa' check (status in ('activa', 'archivada')),
+  current_version integer not null default 1,
+  created_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists checklist_versions (
+  template_id text not null references checklist_templates(id) on delete cascade,
+  version integer not null,
+  schema jsonb not null,
+  created_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (template_id, version)
+);
+create table if not exists checklist_runs (
+  id text primary key,
+  template_id text not null references checklist_templates(id),
+  version integer not null,
+  store_id text not null references stores(id) on delete cascade,
+  day date not null,
+  status text not null default 'completa' check (status in ('completa', 'borrador')),
+  answers jsonb not null default '{}'::jsonb,
+  percent numeric not null default 0,
+  obtained integer not null default 0,
+  applicable integer not null default 0,
+  observations integer not null default 0,
+  criticals integer not null default 0,
+  notes text not null default '',
+  filled_by text references users(id) on delete set null,
+  filled_by_name text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists checklist_runs_template_day on checklist_runs (template_id, day);
+create index if not exists checklist_runs_store_day on checklist_runs (store_id, day);
+alter table checklist_templates enable row level security;
+alter table checklist_versions enable row level security;
+alter table checklist_runs enable row level security;

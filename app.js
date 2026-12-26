@@ -22,7 +22,11 @@ import {
 } from './lib/settings.js';
 import { seedDemo, clearDemo } from './lib/demo.js';
 import { timing } from './lib/db.js';
-import { CHECKLIST, scoreAudit, validateResults, insertAudit, listAudits } from './lib/calidad.js';
+import { CHECKLIST, SECTION_NAMES, scoreAudit, validateResults, insertAudit, listAudits } from './lib/calidad.js';
+import {
+  normalizeSchema, scoreRun, validateAnswers, insertTemplate, newVersion, listTemplates, getTemplate, getVersion,
+  setTemplateStatus, insertRun, updateRun, getRun, listRuns, dashboardFor, seedQualityTemplate, migrateQualityAudits,
+} from './lib/checklists.js';
 import {
   listWeekEntries, insertEntry, updateEntry, deleteEntry, deleteRangeEntries, userDayEntries, listAllStoresEntries, getMinStaff, setMinStaff,
 } from './lib/schedule.js';
@@ -128,6 +132,8 @@ function ensureBootstrap() {
         }
       }
       await ensureMandatoryStages();
+      await seedQualityTemplate(CHECKLIST, SECTION_NAMES);
+      await migrateQualityAudits();
       if ((await countRows('users')) === 0) {
         await insertUser({ id: uid(), name: 'Administrador', username: ADMIN_USER, role: 'admin', active: true, ...hashPin(ADMIN_PIN) });
         console.warn(`Usuario admin creado: "${ADMIN_USER}". Cambia el PIN con ADMIN_PIN antes de usarlo.`);
@@ -499,7 +505,8 @@ app.get('/logistica', (req, res) => res.redirect(301, '/avisos'));
 app.get('/tiendas/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store-detail.html')));
 app.get('/operaciones', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/avisos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'avisos.html')));
-app.get('/calidad', (req, res) => res.sendFile(path.join(__dirname, 'public', 'calidad.html')));
+app.get('/calidad', (req, res) => res.redirect('/checklists?tab=ejecutar&template=calidad-tienda'));
+app.get('/checklists', (req, res) => res.sendFile(path.join(__dirname, 'public', 'checklists.html')));
 app.get('/configuracion', (req, res) => res.sendFile(path.join(__dirname, 'public', 'configuracion.html')));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 if (storageMode === 'local') app.use('/uploads', express.static(LOCAL_UPLOADS_DIR));
@@ -1399,6 +1406,136 @@ app.get('/api/stores/:id/supply-orders', auth, wrap(async (req, res) => {
   const isStaff = membersOf(ctx, store).some((u) => u.id === req.user.id);
   if (!isStaff && !['admin', 'administrativo'].includes(req.user.role)) return res.status(403).json({ error: 'Esta tienda no es tuya' });
   res.json(await attachPhotoUrls({ orders: await listOrders({ source: 'tienda', storeId: store.id }) }));
+}));
+
+// ---------- Checklists configurables ----------
+const CHK_READ = requireRoles('admin', 'administrativo', 'calidad');
+const CHK_BUILD = requireRoles('admin', 'administrativo');
+
+app.get('/api/checklists/templates', auth, CHK_READ, wrap(async (req, res) => {
+  res.json({ templates: await listTemplates() });
+}));
+
+app.get('/api/checklists/templates/:id', auth, CHK_READ, wrap(async (req, res) => {
+  const t = await getTemplate(req.params.id);
+  if (!t) return res.status(404).json({ error: 'Plantilla no encontrada' });
+  res.json({ template: t });
+}));
+
+app.post('/api/checklists/templates', auth, CHK_BUILD, wrap(async (req, res) => {
+  const name = cleanText(req.body.name, 120);
+  if (name.length < 3) return res.status(400).json({ error: 'El nombre de la plantilla es obligatorio' });
+  const n = normalizeSchema(req.body.schema);
+  if (n.error) return res.status(400).json({ error: n.error });
+  const id = uid();
+  await insertTemplate({ id, name, description: cleanText(req.body.description, 400), schema: n.schema, createdBy: req.user.name });
+  await insertEvents([{ type: 'checklist.template_created', userId: req.user.id, userName: req.user.name, detail: { id, name } }]);
+  res.status(201).json({ ok: true, id });
+}));
+
+// Editar crea una versión nueva: los registros anteriores conservan la suya
+app.put('/api/checklists/templates/:id', auth, CHK_BUILD, wrap(async (req, res) => {
+  const t = await getTemplate(req.params.id);
+  if (!t) return res.status(404).json({ error: 'Plantilla no encontrada' });
+  const n = normalizeSchema(req.body.schema);
+  if (n.error) return res.status(400).json({ error: n.error });
+  const name = req.body.name !== undefined ? cleanText(req.body.name, 120) : undefined;
+  if (name !== undefined && name.length < 3) return res.status(400).json({ error: 'El nombre de la plantilla es obligatorio' });
+  const version = await newVersion({ templateId: t.id, schema: n.schema, createdBy: req.user.name, name, description: req.body.description !== undefined ? cleanText(req.body.description, 400) : undefined });
+  await insertEvents([{ type: 'checklist.template_updated', userId: req.user.id, userName: req.user.name, detail: { id: t.id, version } }]);
+  res.json({ ok: true, version });
+}));
+
+app.patch('/api/checklists/templates/:id', auth, CHK_BUILD, wrap(async (req, res) => {
+  const t = await getTemplate(req.params.id);
+  if (!t) return res.status(404).json({ error: 'Plantilla no encontrada' });
+  if (!['activa', 'archivada'].includes(req.body.status)) return res.status(400).json({ error: 'Estado no válido' });
+  await setTemplateStatus(t.id, req.body.status);
+  res.json({ ok: true });
+}));
+
+// Replicar: copia la plantilla (con su versión actual) para adaptarla sin tocar la original
+app.post('/api/checklists/templates/:id/duplicar', auth, CHK_BUILD, wrap(async (req, res) => {
+  const t = await getTemplate(req.params.id);
+  if (!t) return res.status(404).json({ error: 'Plantilla no encontrada' });
+  const id = uid();
+  const name = `${t.name} (copia)`.slice(0, 120);
+  await insertTemplate({ id, name, description: t.description, schema: t.schema, createdBy: req.user.name });
+  res.status(201).json({ ok: true, id });
+}));
+
+app.get('/api/checklists/stores', auth, CHK_READ, wrap(async (req, res) => {
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  res.json({ stores: ctx.stores.map((s) => ({ id: s.id, name: s.name })) });
+}));
+
+app.post('/api/checklists/runs', auth, CHK_READ, wrap(async (req, res) => {
+  const b = req.body;
+  const t = await getTemplate(String(b.templateId || ''));
+  if (!t) return res.status(400).json({ error: 'Elige una plantilla' });
+  if (t.status !== 'activa') return res.status(400).json({ error: 'Esta plantilla está archivada' });
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  const store = ctx.stores.find((s) => s.id === b.storeId);
+  if (!store) return res.status(400).json({ error: 'Elige una tienda' });
+  const day = b.day ? String(b.day) : lima().today;
+  if (!DAY_OK(day)) return res.status(400).json({ error: 'La fecha debe tener formato AAAA-MM-DD' });
+  const status = b.status === 'borrador' ? 'borrador' : 'completa';
+  const err = validateAnswers(t.schema, b.answers || {}, { complete: status === 'completa' });
+  if (err) return res.status(400).json({ error: err });
+  const answers = b.answers || {};
+  const r = scoreRun(t.schema, answers);
+  const run = {
+    id: uid(), templateId: t.id, version: t.version, storeId: store.id, day, status, answers,
+    percent: r.percent, obtained: r.obtained, applicable: r.applicable, observations: r.observations, criticals: r.criticals,
+    notes: cleanText(b.notes, 1000), filledBy: req.user.id, filledByName: req.user.name,
+  };
+  await insertRun(run);
+  await insertEvents([{ type: 'checklist.run', storeId: store.id, date: day, userId: req.user.id, userName: req.user.name, detail: { id: run.id, template: t.name, percent: r.percent, status } }]);
+  res.status(201).json({ ok: true, id: run.id, percent: r.percent, observations: r.observations, criticals: r.criticals, status });
+}));
+
+// Completar un borrador o corregirlo (mismo esquema de versión)
+app.put('/api/checklists/runs/:id', auth, CHK_READ, wrap(async (req, res) => {
+  const run = await getRun(req.params.id);
+  if (!run) return res.status(404).json({ error: 'Registro no encontrado' });
+  if (run.filledBy !== req.user.id && !['admin', 'administrativo'].includes(req.user.role)) return res.status(403).json({ error: 'Solo quien lo llenó puede editarlo' });
+  const schema = await getVersion(run.templateId, run.version);
+  const status = req.body.status === 'borrador' ? 'borrador' : 'completa';
+  const answers = req.body.answers ?? run.answers;
+  const err = validateAnswers(schema, answers, { complete: status === 'completa' });
+  if (err) return res.status(400).json({ error: err });
+  const r = scoreRun(schema, answers);
+  await updateRun({ id: run.id, day: req.body.day ? String(req.body.day) : run.day, status, answers, percent: r.percent, obtained: r.obtained, applicable: r.applicable, observations: r.observations, criticals: r.criticals, notes: req.body.notes !== undefined ? cleanText(req.body.notes, 1000) : run.notes });
+  res.json({ ok: true, percent: r.percent, status });
+}));
+
+app.get('/api/checklists/runs', auth, CHK_READ, wrap(async (req, res) => {
+  const from = optDate(req.query.from);
+  const to = optDate(req.query.to);
+  if (from === 'bad' || to === 'bad') return res.status(400).json({ error: 'Las fechas deben tener formato AAAA-MM-DD' });
+  const runs = await listRuns({
+    templateId: req.query.template ? String(req.query.template) : undefined,
+    storeId: req.query.store ? String(req.query.store) : undefined,
+    from: from || undefined, to: to || undefined,
+    status: req.query.status ? String(req.query.status) : undefined,
+  });
+  res.json({ runs: runs.map(({ answers, ...rest }) => rest) });
+}));
+
+app.get('/api/checklists/runs/:id', auth, CHK_READ, wrap(async (req, res) => {
+  const run = await getRun(req.params.id);
+  if (!run) return res.status(404).json({ error: 'Registro no encontrado' });
+  const schema = await getVersion(run.templateId, run.version);
+  res.json({ run, schema, result: scoreRun(schema, run.answers) });
+}));
+
+app.get('/api/checklists/dashboard', auth, CHK_READ, wrap(async (req, res) => {
+  const templateId = String(req.query.template || '');
+  if (!templateId) return res.status(400).json({ error: 'Elige una plantilla para ver su dashboard' });
+  const from = optDate(req.query.from);
+  const to = optDate(req.query.to);
+  if (from === 'bad' || to === 'bad') return res.status(400).json({ error: 'Las fechas deben tener formato AAAA-MM-DD' });
+  res.json(await dashboardFor({ templateId, storeId: req.query.store ? String(req.query.store) : undefined, from: from || undefined, to: to || undefined }));
 }));
 
 // ---------- Calidad: auditorías de tienda ----------

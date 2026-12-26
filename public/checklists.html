@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231b1b1d%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2218%22 text-anchor=%22middle%22 fill=%22%23d6f26b%22%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Checklists · Neira OS</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    .ck-score { position: sticky; top: 12px; z-index: 3; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .ck-score .pct { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .ck-sec h3 { margin: 18px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+    .ck-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, auto); gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+    .ck-text { font-size: 13.5px; line-height: 1.4; }
+    .ck-tag { display: inline-block; margin-left: 6px; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: #efefef; color: var(--muted); font-weight: 600; }
+    .ck-tag.c { background: #fde2e7; color: #b3263f; }
+    .ck-input { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+    .ck-input .input { max-width: 150px; }
+    .ck-opts label { border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; cursor: pointer; background: var(--surface); }
+    .ck-opts input { position: absolute; opacity: 0; pointer-events: none; }
+    .ck-opts label:has(input:checked) { background: #1b1b1d; color: #fff; border-color: transparent; }
+    .ck-opts label.no:has(input:checked) { background: #b3263f; }
+    .ck-bar { height: 10px; border-radius: 999px; background: #efefef; overflow: hidden; min-width: 120px; }
+    .ck-bar > span { display: block; height: 100%; background: #1b1b1d; border-radius: 999px; }
+    .ck-bar.low > span { background: #b3263f; }
+    .ck-row { display: grid; grid-template-columns: 180px 1fr 70px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; }
+    .ck-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .ck-edit .ck-sec-head { display: flex; gap: 8px; align-items: center; margin: 16px 0 6px; }
+    .ck-edit .ck-sec-head .input { flex: 1; font-weight: 600; }
+    .ck-edit .ck-it { display: grid; grid-template-columns: minmax(0, 2fr) 150px 90px auto; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+    .ck-edit .ck-it .sub { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+    @media (max-width: 760px) { .ck-item { grid-template-columns: 1fr; } .ck-edit .ck-it { grid-template-columns: 1fr; } .ck-row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+
+    <main class="main">
+      <div class="page-head">
+        <div>
+          <h1>Checklists</h1>
+          <p id="subtitle">Cargando…</p>
+        </div>
+      </div>
+      <div id="error" class="error-banner" hidden></div>
+
+      <nav class="tabs-line" id="tabs" aria-label="Secciones">
+        <button data-tab="ejecutar" class="active">Ejecutar</button>
+        <button data-tab="registros">Registros</button>
+        <button data-tab="dashboard">Dashboard</button>
+        <button data-tab="plantillas" hidden>Plantillas</button>
+      </nav>
+
+      <!-- Ejecutar: llenar un checklist en una tienda -->
+      <section id="tab-ejecutar">
+        <div class="controls" style="margin-bottom:14px">
+          <select class="select" id="ex-template" aria-label="Plantilla"></select>
+          <select class="select" id="ex-store" aria-label="Tienda"></select>
+          <input class="input" type="date" id="ex-day" aria-label="Fecha">
+        </div>
+        <div class="card ck-score" id="ex-score"></div>
+        <div class="card" style="margin-top:14px" id="ex-form"><p class="empty">Elige una plantilla y una tienda.</p></div>
+        <div class="card" style="margin-top:14px">
+          <label class="field"><span>Observaciones generales</span>
+            <textarea class="input" id="ex-notes" rows="3" maxlength="1000" placeholder="Hallazgos, compromisos, fotos de referencia…"></textarea></label>
+          <div class="controls" style="margin-top:12px">
+            <button class="btn" id="ex-save">Guardar checklist</button>
+            <button class="btn ghost" id="ex-draft">Guardar como borrador</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Registros -->
+      <section id="tab-registros" hidden>
+        <div class="controls" style="margin-bottom:14px">
+          <select class="select" id="rg-template" aria-label="Plantilla"></select>
+          <select class="select" id="rg-store" aria-label="Tienda"></select>
+          <input class="input" type="date" id="rg-from" aria-label="Desde">
+          <input class="input" type="date" id="rg-to" aria-label="Hasta">
+        </div>
+        <div class="card"><div class="table-wrap"><table class="data" id="rg-table"></table></div></div>
+      </section>
+
+      <!-- Dashboard -->
+      <section id="tab-dashboard" hidden>
+        <div class="controls" style="margin-bottom:14px">
+          <select class="select" id="db-template" aria-label="Plantilla"></select>
+          <select class="select" id="db-store" aria-label="Tienda"></select>
+          <input class="input" type="date" id="db-from" aria-label="Desde">
+          <input class="input" type="date" id="db-to" aria-label="Hasta">
+        </div>
+        <div class="ck-kpis" id="db-kpis"></div>
+        <div class="grid-2">
+          <section class="card row-card" style="align-self:start">
+            <header><h3>Por tienda</h3><span class="small muted">de menor a mayor puntaje</span></header>
+            <div id="db-stores"></div>
+          </section>
+          <section class="card row-card" style="align-self:start">
+            <header><h3>Tendencia semanal</h3><span class="small muted">puntaje promedio por semana</span></header>
+            <div id="db-weeks"></div>
+          </section>
+          <section class="card row-card" style="align-self:start">
+            <header><h3>Lo que más falla</h3><span class="small muted">% de registros donde no se cumplió</span></header>
+            <div id="db-items"></div>
+          </section>
+          <section class="card row-card" style="align-self:start">
+            <header><h3>Por sección</h3><span class="small muted">% de cumplimiento</span></header>
+            <div id="db-sections"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Plantillas: solo admin y administrativo -->
+      <section id="tab-plantillas" hidden>
+        <div id="pl-list"></div>
+        <div id="pl-editor" hidden></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="run-modal" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+  <script src="/permisos.js"></script>
+  <script src="/shell.js"></script>
+  <script src="/tour.js"></script>
+  <script src="/checklists.js"></script>
+</body>
+</html>
