@@ -2,6 +2,14 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/landing.html"
+    },
+    {
+      "source": "/app",
+      "destination": "/login.html"
+    },
+    {
       "source": "/login",
       "destination": "/login.html"
     },
@@ -31,7 +39,7 @@
     },
     {
       "source": "/operaciones",
-      "destination": "/index.html"
+      "destination": "/operaciones.html"
     },
     {
       "source": "/avisos",

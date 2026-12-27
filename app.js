@@ -496,14 +496,15 @@ app.use(wrap(async (req, res, next) => {
 }));
 
 // Páginas (en Vercel las sirve el CDN desde public/; aquí quedan como respaldo para local)
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'landing.html')));
+app.get('/app', (req, res) => res.redirect('/login'));
 app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
 app.get('/tienda', (req, res) => res.redirect('/mitienda?tab=apertura'));
 app.get('/mitienda', (req, res) => res.sendFile(path.join(__dirname, 'public', 'mitienda.html')));
 app.get('/comercial', (req, res) => res.sendFile(path.join(__dirname, 'public', 'comercial.html')));
 app.get('/logistica', (req, res) => res.redirect(301, '/avisos'));
 app.get('/tiendas/:id', (req, res) => res.sendFile(path.join(__dirname, 'public', 'store-detail.html')));
-app.get('/operaciones', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/operaciones', (req, res) => res.sendFile(path.join(__dirname, 'public', 'operaciones.html')));
 app.get('/avisos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'avisos.html')));
 app.get('/calidad', (req, res) => res.redirect('/checklists?tab=ejecutar&template=calidad-tienda'));
 app.get('/landing', (req, res) => res.sendFile(path.join(__dirname, 'public', 'landing.html')));

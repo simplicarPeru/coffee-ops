@@ -132,7 +132,7 @@ window.Shell = (() => {
       return null;
     }
     sidebar.innerHTML = `
-      <a class="side-brand" href="${HOME[user.role] || '/'}">
+      <a class="side-brand" href="${HOME[user.role] || '/app'}">
         <span class="brand-mark">☕</span><span>Neira OS</span>
       </a>
       ${visible.map((sec) => `

@@ -7,7 +7,7 @@
     if (!App.token()) return;
     try {
       const { user } = await App.api('GET', '/api/me');
-      location.replace(user.role === 'leader' || user.role === 'barista' ? '/mitienda' : '/');
+      location.replace(user.role === 'leader' || user.role === 'barista' ? '/mitienda' : '/operaciones');
     } catch {
       App.setToken(null);
     }
