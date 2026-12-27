@@ -506,6 +506,7 @@ app.get('/tiendas/:id', (req, res) => res.sendFile(path.join(__dirname, 'public'
 app.get('/operaciones', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/avisos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'avisos.html')));
 app.get('/calidad', (req, res) => res.redirect('/checklists?tab=ejecutar&template=calidad-tienda'));
+app.get('/landing', (req, res) => res.sendFile(path.join(__dirname, 'public', 'landing.html')));
 app.get('/checklists', (req, res) => res.sendFile(path.join(__dirname, 'public', 'checklists.html')));
 app.get('/configuracion', (req, res) => res.sendFile(path.join(__dirname, 'public', 'configuracion.html')));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));

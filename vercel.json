@@ -10,6 +10,10 @@
       "destination": "/mitienda.html"
     },
     {
+      "source": "/landing",
+      "destination": "/landing.html"
+    },
+    {
       "source": "/checklists",
       "destination": "/checklists.html"
     },
