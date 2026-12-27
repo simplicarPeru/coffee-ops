@@ -11,42 +11,71 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     a { color: inherit; }
-    header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 22px; background: rgba(245,243,238,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 22px; background: rgba(245,243,238,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
     .brand { font-weight: 700; letter-spacing: -.01em; text-decoration: none; }
-    nav { display: flex; gap: 22px; font-size: 14px; }
+    nav { display: flex; gap: 20px; font-size: 14px; }
     nav a { text-decoration: none; color: var(--muted); }
     nav a:hover { color: var(--ink); }
     .right { display: flex; align-items: center; gap: 12px; }
     .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: #fff; }
     .lang button { border: 0; background: transparent; padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--muted); }
     .lang button.on { background: var(--ink); color: #fff; }
-    .app-btn { background: var(--lime); color: var(--ink); text-decoration: none; padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-    .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; padding: 72px 22px 56px; max-width: 1180px; margin: 0 auto; }
-    .hero h1 { font-size: clamp(36px, 5vw, 60px); line-height: 1.02; margin: 0 0 16px; letter-spacing: -.03em; }
-    .hero p { font-size: 18px; color: var(--muted); line-height: 1.5; margin: 0 0 26px; max-width: 520px; }
-    .cta { display: inline-block; background: var(--ink); color: #fff; text-decoration: none; padding: 14px 22px; border-radius: 999px; font-weight: 600; }
-    .cta.ghost { background: transparent; color: var(--ink); border: 1px solid var(--ink); margin-left: 10px; }
-    .hero-card { background: var(--lav); border-radius: 28px; aspect-ratio: 4 / 5; display: grid; place-items: center; font-size: 96px; }
-    section { max-width: 1180px; margin: 0 auto; padding: 56px 22px; }
-    section h2 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 22px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
-    .prod { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 22px; display: grid; gap: 10px; }
-    .prod .img { height: 150px; border-radius: 16px; background: var(--lime); display: grid; place-items: center; font-size: 48px; }
-    .prod h3 { margin: 6px 0 0; font-size: 17px; }
-    .prod p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
-    .prod .row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
-    .soon { font-size: 12px; background: #efefef; color: var(--muted); padding: 5px 10px; border-radius: 999px; font-weight: 600; }
-    .band { background: var(--ink); color: #fff; border-radius: 28px; padding: 40px 34px; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+    .app-btn { background: var(--lime); color: var(--ink); text-decoration: none; padding: 8px 15px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+
+    /* Primera pantalla: todo visible sin bajar */
+    .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; padding: 28px 22px 20px; max-width: 1180px; margin: 0 auto; min-height: calc(100vh - 62px); }
+    .hero h1 { font-size: clamp(32px, 4.4vw, 54px); line-height: 1.02; margin: 0 0 12px; letter-spacing: -.03em; }
+    .hero p { font-size: 17px; color: var(--muted); line-height: 1.5; margin: 0 0 20px; max-width: 480px; }
+    .cta { display: inline-block; background: var(--ink); color: #fff; text-decoration: none; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 15px; }
+    .cta.ghost { background: transparent; color: var(--ink); border: 1px solid var(--ink); margin-left: 8px; }
+
+    /* Ruleta de productos */
+    .roulette { position: relative; background: var(--lav); border-radius: 28px; padding: 22px; overflow: hidden; }
+    .slides { position: relative; min-height: 340px; }
+    .slide { position: absolute; inset: 0; background: var(--card); border-radius: 22px; padding: 26px; display: grid; align-content: center; gap: 8px; opacity: 0; transform: translateX(24px); transition: opacity .45s ease, transform .45s ease; pointer-events: none; }
+    .slide.on { opacity: 1; transform: none; pointer-events: auto; }
+    .slide .art { height: 150px; border-radius: 16px; display: grid; place-items: center; font-size: 56px; }
+    .slide h3 { margin: 8px 0 0; font-size: 20px; }
+    .slide .meta { color: var(--muted); font-size: 14px; }
+    .slide .soon { justify-self: start; font-size: 12px; background: #efefef; color: var(--muted); padding: 5px 10px; border-radius: 999px; font-weight: 600; }
+    .rnav { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+    .dots { display: flex; gap: 6px; }
+    .dots button { width: 8px; height: 8px; border-radius: 999px; border: 0; background: rgba(27,27,29,.25); padding: 0; cursor: pointer; }
+    .dots button.on { background: var(--ink); width: 22px; }
+    .arrow { width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--ink); background: transparent; cursor: pointer; font-size: 16px; }
+
+    section { max-width: 1180px; margin: 0 auto; padding: 48px 22px; }
+    section h2 { font-size: 28px; letter-spacing: -.02em; margin: 0 0 18px; }
+    .lead { color: var(--muted); font-size: 16px; line-height: 1.55; max-width: 640px; margin: 0 0 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 20px; display: grid; gap: 8px; }
+    .card .art { height: 130px; border-radius: 16px; display: grid; place-items: center; font-size: 44px; }
+    .card h3 { margin: 4px 0 0; font-size: 17px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+    .tag { justify-self: start; font-size: 12px; background: #efefef; color: var(--muted); padding: 5px 10px; border-radius: 999px; font-weight: 600; }
+    .empty { color: var(--muted); font-size: 14px; padding: 24px; border: 1px dashed var(--line); border-radius: 18px; background: #fff; }
+    .band { background: var(--ink); color: #fff; border-radius: 28px; padding: 36px 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
     .band h2 { color: #fff; margin: 0; }
-    .band p { color: #c9c8c4; line-height: 1.5; margin: 0; }
-    .feat { display: grid; gap: 6px; }
-    .feat strong { font-size: 16px; }
-    footer { border-top: 1px solid var(--line); padding: 26px 22px; color: var(--muted); font-size: 13px; }
+    .band p { color: #c9c8c4; line-height: 1.55; margin: 0; }
+    .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-top: 18px; }
+    .photos img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 16px; display: block; }
+    .timeline { display: grid; gap: 12px; margin-top: 18px; }
+    .timeline div { display: grid; grid-template-columns: 70px 1fr; gap: 14px; font-size: 15px; }
+    .timeline b { color: var(--ink); }
+    .press-list { display: grid; gap: 10px; }
+    .press-list a { display: flex; justify-content: space-between; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; text-decoration: none; }
+    .press-list a span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .press-list a strong { font-size: 15px; }
+    .svc { display: grid; gap: 6px; }
+    .svc strong { font-size: 16px; }
+    .svc span { color: var(--muted); font-size: 14px; line-height: 1.45; }
+    .contact { display: flex; flex-wrap: wrap; gap: 10px; }
+    .contact a { border: 1px solid var(--ink); border-radius: 999px; padding: 10px 16px; text-decoration: none; font-size: 14px; font-weight: 600; }
+    footer { border-top: 1px solid var(--line); padding: 24px 22px; color: var(--muted); font-size: 13px; margin-top: 24px; }
     footer .in { max-width: 1180px; margin: 0 auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
     @media (max-width: 860px) {
       nav { display: none; }
-      .hero { grid-template-columns: 1fr; padding-top: 40px; }
-      .hero-card { aspect-ratio: 16 / 10; }
+      .hero { grid-template-columns: 1fr; min-height: 0; padding-top: 18px; }
       .band { grid-template-columns: 1fr; }
     }
   </style>
@@ -55,8 +84,10 @@
   <header>
     <a class="brand" href="#top" data-i18n="brand">Neira Café Lab</a>
     <nav>
-      <a href="#productos" data-i18n="navProducts">Productos</a>
-      <a href="#historia" data-i18n="navStory">Historia</a>
+      <a href="#producto" data-i18n="navProduct">Producto</a>
+      <a href="#historia" data-i18n="navHistory">Historia</a>
+      <a href="#marketplace" data-i18n="navMarket">Marketplace</a>
+      <a href="#servicios" data-i18n="navServices">Servicios</a>
       <a href="#contacto" data-i18n="navContact">Contacto</a>
     </nav>
     <div class="right">
@@ -64,7 +95,7 @@
         <button type="button" data-lang="es">ES</button>
         <button type="button" data-lang="en">EN</button>
       </div>
-      <a class="app-btn" href="/login" data-i18n="appBtn">Entrar a Neira OS</a>
+      <a class="app-btn" href="/app" data-i18n="appBtn">Entrar a Neira OS</a>
     </div>
   </header>
 
@@ -72,34 +103,58 @@
     <div>
       <h1 data-i18n="heroTitle"></h1>
       <p data-i18n="heroText"></p>
-      <a class="cta" href="#productos" data-i18n="heroCta"></a>
+      <a class="cta" href="#marketplace" data-i18n="heroCta"></a>
       <a class="cta ghost" href="#historia" data-i18n="heroCta2"></a>
     </div>
-    <div class="hero-card" aria-hidden="true">☕</div>
+    <div class="roulette" aria-live="polite">
+      <div class="slides" id="slides"></div>
+      <div class="rnav">
+        <button class="arrow" id="prev" aria-label="Anterior">‹</button>
+        <div class="dots" id="dots"></div>
+        <button class="arrow" id="next" aria-label="Siguiente">›</button>
+      </div>
+    </div>
   </div>
 
-  <section id="productos">
-    <h2 data-i18n="prodTitle"></h2>
-    <div class="grid">
-      <article class="prod"><div class="img">☕</div><h3 data-i18n="p1Name"></h3><p data-i18n="p1Desc"></p><div class="row"><span class="soon" data-i18n="soon"></span></div></article>
-      <article class="prod"><div class="img">🫘</div><h3 data-i18n="p2Name"></h3><p data-i18n="p2Desc"></p><div class="row"><span class="soon" data-i18n="soon"></span></div></article>
-      <article class="prod"><div class="img">⛲</div><h3 data-i18n="p3Name"></h3><p data-i18n="p3Desc"></p><div class="row"><span class="soon" data-i18n="soon"></span></div></article>
-    </div>
+  <section id="producto">
+    <h2 data-i18n="productTitle"></h2>
+    <p class="lead" data-i18n="productLead"></p>
+    <div class="grid" id="catalog"></div>
   </section>
 
   <section id="historia">
+    <h2 data-i18n="historyTitle"></h2>
     <div class="band">
-      <div><h2 data-i18n="storyTitle"></h2></div>
-      <div class="feat"><p data-i18n="storyText"></p></div>
+      <div><h2 data-i18n="historyBandTitle"></h2></div>
+      <div><p id="bio"></p></div>
     </div>
+    <div class="photos" id="photos"></div>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <section id="marketplace">
+    <h2 data-i18n="marketTitle"></h2>
+    <p class="lead" data-i18n="marketLead"></p>
+    <div class="grid" id="market"></div>
+  </section>
+
+  <section id="servicios">
+    <h2 data-i18n="servicesTitle"></h2>
+    <div class="grid" id="services"></div>
   </section>
 
   <section id="contacto">
-    <div class="grid">
-      <div class="feat"><strong data-i18n="f1Title"></strong><span class="muted" data-i18n="f1Text"></span></div>
-      <div class="feat"><strong data-i18n="f2Title"></strong><span class="muted" data-i18n="f2Text"></span></div>
-      <div class="feat"><strong data-i18n="f3Title"></strong><span class="muted" data-i18n="f3Text"></span></div>
+    <h2 data-i18n="contactTitle"></h2>
+    <p class="lead" data-i18n="contactLead"></p>
+    <div class="contact">
+      <a href="https://www.instagram.com/neiracafelab/" target="_blank" rel="noopener">Instagram · @neiracafelab</a>
+      <a href="https://www.instagram.com/harryneira/" target="_blank" rel="noopener">Instagram · @harryneira</a>
     </div>
+  </section>
+
+  <section id="prensa">
+    <h2 data-i18n="pressTitle"></h2>
+    <div class="press-list" id="press"></div>
   </section>
 
   <footer>
@@ -109,6 +164,7 @@
     </div>
   </footer>
 
+  <script src="/landing-data.js"></script>
   <script src="/landing.js"></script>
 </body>
 </html>
