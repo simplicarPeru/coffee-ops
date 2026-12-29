@@ -7,6 +7,7 @@ window.Perms = (() => {
     { path: '/comercial', roles: ['admin', 'administrativo', 'comercial'] },
     { path: '/avisos', roles: ['admin', 'administrativo', 'tostaduria'] },
     { path: '/checklists', roles: ['admin', 'administrativo', 'calidad'] },
+    { path: '/documentos', roles: ['admin', 'administrativo', 'tostaduria'] },
     { path: '/configuracion', roles: ['admin'] },
     { path: '/mitienda', roles: ['leader', 'barista'] },
     { path: '/tienda', roles: ['leader', 'barista'] },

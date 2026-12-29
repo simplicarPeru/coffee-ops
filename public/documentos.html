@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%231b1b1d%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2218%22 text-anchor=%22middle%22 fill=%22%23d6f26b%22%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Documentos municipales · Neira OS</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    .doc-status { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .doc-status.vencido { background: #fde2e7; color: #b3263f; }
+    .doc-status.por_vencer { background: #fff1d6; color: #8a5a00; }
+    .doc-status.sin_documento, .doc-status.sin_fecha { background: #efefef; color: #555; }
+    .doc-status.vigente { background: #e6f7d6; color: #2f6b12; }
+    .doc-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .doc-filters button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 13px; font-size: 13px; cursor: pointer; }
+    .doc-filters button.on { background: #1b1b1d; color: #fff; border-color: transparent; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <div class="page-head">
+        <div>
+          <h1>Documentos municipales</h1>
+          <p id="subtitle">Cargando…</p>
+        </div>
+      </div>
+      <div id="error" class="error-banner" hidden></div>
+
+      <div class="kpi-grid" id="kpis"></div>
+      <div class="doc-filters" id="filters"></div>
+      <div class="card"><div class="table-wrap"><table class="data" id="doc-table"></table></div></div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+  <script src="/permisos.js"></script>
+  <script src="/shell.js"></script>
+  <script src="/tour.js"></script>
+  <script src="/documentos.js"></script>
+</body>
+</html>

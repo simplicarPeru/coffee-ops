@@ -80,7 +80,7 @@ alter table events enable row level security;
 -- Rol comercial (CRM, pedidos B2B y resumen). Se puede ejecutar varias veces.
 alter table users drop constraint if exists users_role_check;
 alter table users add constraint users_role_check
-  check (role in ('admin', 'administrativo', 'comercial', 'tostaduria', 'leader', 'barista'));
+  check (role in ('admin', 'administrativo', 'comercial', 'tostaduria', 'calidad', 'leader', 'barista'));
 
 create table if not exists crm_contacts (
   id text primary key,
@@ -145,7 +145,7 @@ alter table b2b_orders enable row level security;
 -- Pedidos B2B (comercial) y pedidos de insumos de tienda viven en la misma tabla.
 alter table users drop constraint if exists users_role_check;
 alter table users add constraint users_role_check
-  check (role in ('admin', 'administrativo', 'comercial', 'tostaduria', 'leader', 'barista'));
+  check (role in ('admin', 'administrativo', 'comercial', 'tostaduria', 'calidad', 'leader', 'barista'));
 
 create table if not exists product_types (
   id text primary key,
@@ -353,3 +353,49 @@ create index if not exists checklist_runs_store_day on checklist_runs (store_id,
 alter table checklist_templates enable row level security;
 alter table checklist_versions enable row level security;
 alter table checklist_runs enable row level security;
+
+-- Documentos municipales por tienda, con vencimiento y alertas
+create table if not exists municipal_doc_types (
+  id text primary key,
+  name text not null,
+  expires boolean not null default true,        -- false = no vence (p. ej. licencia indeterminada)
+  alert_days integer not null default 30,       -- días antes del vencimiento para avisar
+  active boolean not null default true,
+  position integer not null default 0
+);
+create table if not exists store_documents (
+  id text primary key,
+  store_id text not null references stores(id) on delete cascade,
+  doc_type_id text not null references municipal_doc_types(id),
+  number text not null default '',
+  issuer text not null default '',
+  issued_on date,
+  expires_on date,
+  file_path text,
+  file_name text,
+  version integer not null default 0,
+  updated_by_name text not null default '',
+  updated_at timestamptz not null default now(),
+  unique (store_id, doc_type_id)
+);
+create table if not exists store_document_versions (
+  id text primary key,
+  store_document_id text not null references store_documents(id) on delete cascade,
+  version integer not null,
+  number text not null default '',
+  issued_on date,
+  expires_on date,
+  file_path text,
+  file_name text,
+  renewed_by_name text not null default '',
+  renewed_at timestamptz not null default now()
+);
+insert into municipal_doc_types (id, name, expires, alert_days, position) values
+  ('licencia-funcionamiento', 'Licencia de funcionamiento', false, 30, 1),
+  ('itse', 'ITSE (Inspección técnica de seguridad)', true, 30, 2),
+  ('extintores', 'Mantenimiento de extintores', true, 15, 3),
+  ('defensa-civil', 'Certificado de Defensa Civil', true, 30, 4)
+on conflict (id) do nothing;
+alter table municipal_doc_types enable row level security;
+alter table store_documents enable row level security;
+alter table store_document_versions enable row level security;

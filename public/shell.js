@@ -17,6 +17,7 @@ window.Shell = (() => {
         { id: 'tiendas', label: 'Tiendas', href: '/operaciones' },
         { id: 'reportes', label: 'Reportes', href: '/operaciones?view=reportes' },
         { id: 'avisos', label: 'Avisos de almacén', href: '/avisos' },
+        { id: 'documentos', label: 'Documentos municipales', href: '/documentos' },
       ],
     },
     {
@@ -36,6 +37,7 @@ window.Shell = (() => {
       roles: ['tostaduria'],
       links: [
         { id: 'avisos', label: 'Avisos de almacén', href: '/avisos' },
+        { id: 'documentos', label: 'Documentos municipales', href: '/documentos' },
       ],
     },
     {

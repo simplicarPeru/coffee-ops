@@ -10,6 +10,10 @@
       "destination": "/login.html"
     },
     {
+      "source": "/documentos",
+      "destination": "/documentos.html"
+    },
+    {
       "source": "/login",
       "destination": "/login.html"
     },
@@ -72,6 +76,12 @@
       "source": "/calidad",
       "destination": "/checklists?tab=ejecutar&template=calidad-tienda",
       "permanent": false
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/documentos",
+      "schedule": "0 14 * * *"
     }
   ]
 }

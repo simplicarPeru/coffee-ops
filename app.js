@@ -21,8 +21,9 @@ import {
   listStages, insertStage, updateStage, deleteStage, listFields, insertField, updateField, getSettings, setSetting,
 } from './lib/settings.js';
 import { seedDemo, clearDemo } from './lib/demo.js';
-import { timing } from './lib/db.js';
+import { timing, query } from './lib/db.js';
 import { CHECKLIST, SECTION_NAMES, scoreAudit, validateResults, insertAudit, listAudits } from './lib/calidad.js';
+import { ensureStoreDocuments, storeDocuments, documentsSummary, renewDocument, getStoreDocument, listDocTypes } from './lib/documentos.js';
 import {
   normalizeSchema, scoreRun, validateAnswers, insertTemplate, newVersion, listTemplates, getTemplate, getVersion,
   setTemplateStatus, insertRun, updateRun, getRun, listRuns, dashboardFor, seedQualityTemplate, migrateQualityAudits,
@@ -134,6 +135,7 @@ function ensureBootstrap() {
       await ensureMandatoryStages();
       await seedQualityTemplate(CHECKLIST, SECTION_NAMES);
       await migrateQualityAudits();
+      for (const st of await query('select id from stores')) await ensureStoreDocuments(st.id);
       if ((await countRows('users')) === 0) {
         await insertUser({ id: uid(), name: 'Administrador', username: ADMIN_USER, role: 'admin', active: true, ...hashPin(ADMIN_PIN) });
         console.warn(`Usuario admin creado: "${ADMIN_USER}". Cambia el PIN con ADMIN_PIN antes de usarlo.`);
@@ -508,6 +510,7 @@ app.get('/operaciones', (req, res) => res.sendFile(path.join(__dirname, 'public'
 app.get('/avisos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'avisos.html')));
 app.get('/calidad', (req, res) => res.redirect('/checklists?tab=ejecutar&template=calidad-tienda'));
 app.get('/landing', (req, res) => res.sendFile(path.join(__dirname, 'public', 'landing.html')));
+app.get('/documentos', (req, res) => res.sendFile(path.join(__dirname, 'public', 'documentos.html')));
 app.get('/checklists', (req, res) => res.sendFile(path.join(__dirname, 'public', 'checklists.html')));
 app.get('/configuracion', (req, res) => res.sendFile(path.join(__dirname, 'public', 'configuracion.html')));
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
@@ -616,6 +619,7 @@ app.post('/api/stores', auth, requireRoles('admin'), wrap(async (req, res) => {
   if (v.error) return res.status(400).json({ error: v.error });
   const store = { id: `tienda-${uid().slice(0, 8)}`, ...v.data };
   await insertStore(store);
+  await ensureStoreDocuments(store.id);
   await insertEvents([{ type: 'store.created', storeId: store.id, userId: req.user.id, userName: req.user.name, detail: { name: store.name } }]);
   const fresh = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
   res.status(201).json({ store: storeOut(fresh, fresh.stores.find((s) => s.id === store.id)) });
@@ -1408,6 +1412,83 @@ app.get('/api/stores/:id/supply-orders', auth, wrap(async (req, res) => {
   const isStaff = membersOf(ctx, store).some((u) => u.id === req.user.id);
   if (!isStaff && !['admin', 'administrativo'].includes(req.user.role)) return res.status(403).json({ error: 'Esta tienda no es tuya' });
   res.json(await attachPhotoUrls({ orders: await listOrders({ source: 'tienda', storeId: store.id }) }));
+}));
+
+// ---------- Documentos municipales por tienda ----------
+const DOC_VIEW = requireRoles('admin', 'administrativo', 'tostaduria');
+const DOC_RENEW = requireRoles('admin');
+const docUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, ['application/pdf', 'image/jpeg', 'image/png'].includes(file.mimetype)),
+});
+
+app.get('/api/documentos/resumen', auth, DOC_VIEW, wrap(async (req, res) => {
+  const today = lima().today;
+  const rows = await documentsSummary(today);
+  const count = (code) => rows.filter((r) => r.status.code === code).length;
+  res.json({
+    today,
+    rows,
+    counts: { vencido: count('vencido'), por_vencer: count('por_vencer'), sin_documento: count('sin_documento'), sin_fecha: count('sin_fecha'), vigente: count('vigente') },
+    types: await listDocTypes(),
+  });
+}));
+
+app.get('/api/stores/:id/documentos', auth, wrap(async (req, res) => {
+  const ctx = await loadContext({ from: '1970-01-01', to: '1970-01-01' });
+  const store = ctx.stores.find((s) => s.id === req.params.id);
+  if (!store) return res.status(404).json({ error: 'Tienda no encontrada' });
+  if (!canAccessStore(ctx, req.user, store.id) && !['admin', 'administrativo', 'tostaduria'].includes(req.user.role)) return res.status(403).json({ error: 'Esta tienda no es tuya' });
+  res.json({ store: { id: store.id, name: store.name }, documents: await storeDocuments(store.id, lima().today), canRenew: req.user.role === 'admin' });
+}));
+
+// Renovar: admin, una vez renovado el documento; queda el historial de versiones
+app.post('/api/stores/:id/documentos/:docId/renovar', auth, DOC_RENEW, docUpload.single('file'), wrap(async (req, res) => {
+  const doc = await getStoreDocument(req.params.docId);
+  if (!doc || doc.store_id !== req.params.id) return res.status(404).json({ error: 'Documento no encontrado' });
+  const b = req.body;
+  const expires = b.expiresOn ? String(b.expiresOn) : null;
+  if (expires && !DAY_OK(expires)) return res.status(400).json({ error: 'La fecha de vencimiento debe tener formato AAAA-MM-DD' });
+  const issued = b.issuedOn ? String(b.issuedOn) : null;
+  if (issued && !DAY_OK(issued)) return res.status(400).json({ error: 'La fecha de emisión debe tener formato AAAA-MM-DD' });
+  let filePath = null;
+  let fileName = null;
+  if (req.file) {
+    const ext = req.file.mimetype === 'application/pdf' ? '.pdf' : req.file.mimetype === 'image/png' ? '.png' : '.jpg';
+    filePath = `documentos/${doc.store_id}/${doc.doc_type_id}/${crypto.randomUUID()}${ext}`;
+    fileName = cleanText(req.file.originalname, 120) || `documento${ext}`;
+    await uploadPhoto(filePath, req.file.buffer, req.file.mimetype);
+  }
+  const version = await renewDocument(
+    { id: doc.id, version: doc.version },
+    { number: cleanText(b.number, 80), issuer: cleanText(b.issuer, 120), issuedOn: issued, expiresOn: expires, filePath, fileName, byName: req.user.name },
+  );
+  await insertEvents([{ type: 'documento.renovado', storeId: doc.store_id, userId: req.user.id, userName: req.user.name, detail: { doc: doc.doc_type_id, version, expires } }]);
+  res.json({ ok: true, version });
+}));
+
+app.get('/api/stores/:id/documentos/:docId/archivo', auth, DOC_VIEW, wrap(async (req, res) => {
+  const doc = await getStoreDocument(req.params.docId);
+  if (!doc || doc.store_id !== req.params.id || !doc.file_path) return res.status(404).json({ error: 'Este documento no tiene archivo' });
+  const urls = await signUrls([doc.file_path]);
+  res.redirect(urls.get(doc.file_path));
+}));
+
+// Alertas diarias: avisa a admin y administrativo de lo vencido o por vencer. Lo llama Vercel Cron con CRON_SECRET.
+app.get('/api/cron/documentos', wrap(async (req, res) => {
+  if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'No autorizado' });
+  const today = lima().today;
+  const rows = (await documentsSummary(today)).filter((r) => ['vencido', 'por_vencer'].includes(r.status.code));
+  for (const r of rows) {
+    await insertNotification({
+      audience: ['admin', 'administrativo'],
+      kind: 'documento.vence',
+      title: `${r.storeName}: ${r.typeName}`,
+      body: r.status.label,
+    });
+  }
+  res.json({ ok: true, avisos: rows.length });
 }));
 
 // ---------- Checklists configurables ----------
